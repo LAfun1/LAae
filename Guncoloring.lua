@@ -54,7 +54,7 @@ make("UIScale", { Scale = math.min(1, screen.Y / 420) }, main)
 TweenService:Create(main, TweenInfo.new(0.35, Enum.EasingStyle.Quart), { Size = UDim2.new(0, 258, 0, 352) }):Play()
 local stroke = make("UIStroke", { Color = rgb(150, 100, 255), Thickness = 2 }, main)
 
-local title = label("✦ GUN STUDIO", UDim2.new(1, -80, 0, 32), UDim2.new(0, 12, 0, 0), 15, main)
+local title = label("GUN STUDIO", UDim2.new(1, -80, 0, 32), UDim2.new(0, 12, 0, 0), 15, main)
 title.TextXAlignment, title.Active = Enum.TextXAlignment.Left, true
 local accent = make("Frame", { Size = UDim2.new(1, -24, 0, 2), Position = UDim2.new(0, 12, 0, 31),
 	BackgroundColor3 = stroke.Color, BorderSizePixel = 0 }, main)
@@ -137,8 +137,8 @@ end)
 local status = label("", UDim2.new(1, 0, 0, 16), UDim2.new(0, 0, 0, 284), 11, content)
 label("by 9_a38k on Discord", UDim2.new(1, 0, 0, 14), UDim2.new(0, 0, 0, 302), 10, content).TextColor3 = rgb(160, 150, 190)
 
--- 0 = solid color, 1 = invisible tint
-local SEE_THROUGH = 0
+-- 0 = flat solid color, 1 = no color. Higher shows more gun detail
+local SEE_THROUGH = 0.45
 local tints = {}
 
 local function paintAll(item, color)
@@ -199,14 +199,14 @@ local function getGuns()
 	local root = char and char:FindFirstChild("HumanoidRootPart")
 	if root then
 		for _, part in ipairs(root:GetConnectedParts(true)) do
-			if part.Name == "GunDisplay" then table.insert(found, part) end
+			if part.Name == "GunDisplay" or part.Name == "KnifeDisplay" then table.insert(found, part) end
 		end
 	end
 	-- gun in your hand or backpack
 	for _, container in pairs({ char, player:FindFirstChild("Backpack") }) do
 		for _, tool in ipairs(container:GetChildren()) do
 			local name = string.lower(tool.Name)
-			if tool:IsA("Tool") and (name == "gun" or string.find(name, "matrixscope")) then
+			if tool:IsA("Tool") and (name == "gun" or name == "knife" or string.find(name, "scope")) then
 				table.insert(found, tool)
 			end
 		end
@@ -231,7 +231,7 @@ local loop = RunService.Heartbeat:Connect(function()
 	if not selectedColor and not picture then return end
 
 	local guns = getGuns()
-	status.Text = #guns > 0 and "Gun color on" or "Gun not found"
+	status.Text = #guns > 0 and "Weapon color on" or "Weapon not found"
 	for _, gun in ipairs(guns) do paintAll(gun, selectedColor or Color3.new(1, 1, 1)) end
 end)
 
