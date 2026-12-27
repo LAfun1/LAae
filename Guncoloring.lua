@@ -357,6 +357,80 @@ closeBtn.Activated:Connect(function()
 	anim:Play()
 end)
 
+---------------- bomb menu ----------------
+local bombMenu = make("Frame", { Size = UDim2.fromOffset(258, 168), Position = UDim2.fromScale(0.5, 0.6),
+	AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = rgb(24, 20, 40), Active = true,
+	Draggable = true, Visible = false }, gui)
+round(bombMenu, 16)
+make("UIStroke", { Color = rgb(255, 190, 60), Thickness = 2 }, bombMenu)
+local bombScale = make("UIScale", { Scale = 0 }, bombMenu)
+label("BOMB COLORS", UDim2.fromOffset(200, 30), UDim2.fromOffset(8, 0), 14, bombMenu)
+
+local bombColors = {} -- "regular" / "gold" -> Color3 or "rainbow"
+local editing = "regular"
+local regularTab = button("Regular bomb", UDim2.fromOffset(117, 26), UDim2.fromOffset(8, 32), rgb(130, 90, 230), bombMenu)
+local goldTab = button("Gold bomb", UDim2.fromOffset(117, 26), UDim2.fromOffset(133, 32), PANEL, bombMenu)
+local function choose(which)
+	editing = which
+	regularTab.BackgroundColor3 = which == "regular" and rgb(130, 90, 230) or PANEL
+	goldTab.BackgroundColor3 = which == "gold" and rgb(200, 145, 30) or PANEL
+end
+regularTab.Activated:Connect(function() choose("regular") end)
+goldTab.Activated:Connect(function() choose("gold") end)
+
+for i = 0, 19 do
+	local color = i < 10 and Color3.fromHSV(i / 10, 0.9, 1) or Color3.fromHSV(0, 0, 1 - (i - 10) / 9)
+	local tile = button("", UDim2.fromOffset(21, 21),
+		UDim2.fromOffset(6 + (i % 10) * 25, 64 + math.floor(i / 10) * 25), color, bombMenu, 11)
+	tile.Activated:Connect(function() bombColors[editing] = color end)
+end
+button("Rainbow", UDim2.fromOffset(117, 26), UDim2.fromOffset(8, 116), rgb(255, 80, 160), bombMenu).Activated:Connect(function()
+	bombColors[editing] = "rainbow"
+end)
+button("Reset", UDim2.fromOffset(117, 26), UDim2.fromOffset(133, 116), PANEL, bombMenu).Activated:Connect(function()
+	bombColors[editing] = nil
+end)
+local bombStatus = label("", UDim2.fromOffset(258, 18), UDim2.fromOffset(0, 146), 11, bombMenu)
+
+local bombTints = {}
+local bombConn = RunService.Heartbeat:Connect(function()
+	local seen = {}
+	for _, container in pairs({ player.Character, player:FindFirstChild("Backpack") }) do
+		for _, tool in ipairs(container:GetChildren()) do
+			local name = string.lower(tool.Name)
+			if tool:IsA("Tool") and string.find(name, "bomb") then
+				local kind = string.find(name, "gold") and "gold" or "regular"
+				seen[kind] = true
+				local color = bombColors[kind]
+				if color == "rainbow" then color = Color3.fromHSV((os.clock() * 0.25) % 1, 0.85, 1) end
+				local tint = bombTints[tool]
+				if color then
+					if not tint or not tint.Parent then
+						tint = make("Highlight", { Adornee = tool, DepthMode = Enum.HighlightDepthMode.Occluded,
+							OutlineTransparency = 1, FillTransparency = SEE_THROUGH }, tool)
+						bombTints[tool] = tint
+					end
+					tint.FillColor = color
+				elseif tint then
+					tint:Destroy()
+					bombTints[tool] = nil
+				end
+			end
+		end
+	end
+	bombStatus.Text = seen[editing] and "Bomb found" or "Bomb not found"
+end)
+
+local bombOpen = false
+button("BOMBS", UDim2.fromOffset(70, 24), UDim2.new(1, -140, 0, 4), rgb(200, 145, 30), main).Activated:Connect(function()
+	bombOpen = not bombOpen
+	if bombOpen then bombMenu.Visible = true end
+	local anim = TweenService:Create(bombScale, TweenInfo.new(0.3, Enum.EasingStyle.Back,
+		bombOpen and Enum.EasingDirection.Out or Enum.EasingDirection.In), { Scale = bombOpen and mainScale.Scale or 0 })
+	anim.Completed:Connect(function() bombMenu.Visible = bombOpen end)
+	anim:Play()
+end)
+
 gui.Destroying:Connect(function()
 	loop:Disconnect()
 	moveConn:Disconnect()
@@ -364,5 +438,7 @@ gui.Destroying:Connect(function()
 	shotConn:Disconnect()
 	rainbowConn:Disconnect()
 	dotConn:Disconnect()
+	bombConn:Disconnect()
+	for _, tint in pairs(bombTints) do tint:Destroy() end
 	for _, tint in pairs(tints) do tint:Destroy() end
 end)
