@@ -1,333 +1,257 @@
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
-local UIS = game:GetService("UserInputService")
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
+
 local old = playerGui:FindFirstChild("GunColoringMenu")
 if old then old:Destroy() end
 
-local rgb, V2 = Color3.fromRGB, Vector3.new
-local WHITE, DARK, GRAY, BG = rgb(255,255,255), rgb(32,32,42), rgb(70,70,85), rgb(16,16,21)
-local MATS = { Enum.Material.SmoothPlastic, Enum.Material.Glass, Enum.Material.Neon, Enum.Material.ForceField }
-local MATNAMES = { "Smooth", "Invi", "Glowy", "Icy" }
-local BEAMS = { "Smooth", "Thick", "Thin", "Glow" }
+local selectedColor, isRainbow = nil, false
+local rgb = Color3.fromRGB
+local WHITE, PANEL = rgb(255, 255, 255), rgb(44, 42, 64)
 
-local function defaults()
-	return { body = { mat = 1 }, core = { mat = 3 }, beam = 1 }
-end
-local function copy(s)
-	return { body = table.clone(s.body), core = table.clone(s.core), beam = s.beam }
-end
-local draft, applied = defaults(), defaults()
-
-local function colorOf(c)
-	if c == "rainbow" then return Color3.fromHSV((os.clock() * 0.25) % 1, 0.85, 1) end
-	return c
+local function make(class, props, parent)
+	local obj = Instance.new(class)
+	for key, value in pairs(props) do obj[key] = value end
+	obj.Parent = parent
+	return obj
 end
 
----------------- painting ----------------
-local function newStore() return setmetatable({}, { __mode = "k" }) end
-local gunStore, viewStore = newStore(), newStore()
-
-local function save(store, obj)
-	local o = store[obj]
-	if o then return o end
-	if obj:IsA("BasePart") then
-		o = { Color = obj.Color, Material = obj.Material, Transparency = obj.Transparency }
-		if obj:IsA("MeshPart") then o.TextureID = obj.TextureID end
-		if obj:IsA("UnionOperation") then o.UsePartColor = obj.UsePartColor end
-	elseif obj:IsA("SpecialMesh") then
-		o = { TextureId = obj.TextureId, VertexColor = obj.VertexColor }
-	elseif obj:IsA("SurfaceAppearance") then
-		o = { Parent = obj.Parent }
-	elseif obj:IsA("ParticleEmitter") or obj:IsA("Beam") or obj:IsA("Trail") or obj:IsA("Light") then
-		o = { Color = obj.Color }
-	end
-	store[obj] = o
-	return o
+local function round(obj, radius)
+	return make("UICorner", { CornerRadius = UDim.new(0, radius) }, obj)
 end
 
-local function restore(store)
-	for obj, o in pairs(store) do
-		for k, v in pairs(o) do pcall(function() obj[k] = v end) end
-	end
+local function label(text, size, pos, textSize, parent)
+	return make("TextLabel", {
+		Text = text, Size = size, Position = pos, TextSize = textSize,
+		BackgroundTransparency = 1, Font = Enum.Font.GothamBold, TextColor3 = WHITE,
+	}, parent)
 end
 
--- glowing parts and effects are the "core", everything else is the "body"
-local function paint(item, set, store)
-	local list = item:GetDescendants()
-	table.insert(list, item)
-	-- hidden SurfaceAppearances aren't descendants anymore
-	for obj, o in pairs(store) do
-		if obj:IsA("SurfaceAppearance") and not obj.Parent and o.Parent and (o.Parent == item or o.Parent:IsDescendantOf(item)) then
-			table.insert(list, obj)
+local function button(text, size, pos, color, parent, radius)
+	local b = make("TextButton", {
+		Text = text, Size = size, Position = pos, BackgroundColor3 = color,
+		BorderSizePixel = 0, AutoButtonColor = true, Font = Enum.Font.GothamBold,
+		TextSize = 13, TextColor3 = WHITE,
+	}, parent)
+	round(b, radius or 9)
+	return b
+end
+
+local gui = make("ScreenGui", { Name = "GunColoringMenu", ResetOnSpawn = false }, playerGui)
+local main = make("Frame", {
+	Size = UDim2.new(0, 258, 0, 0), Position = UDim2.new(0, 16, 0.08, 0),
+	BackgroundColor3 = WHITE, Active = true, ClipsDescendants = true,
+}, gui)
+round(main, 16)
+make("UIGradient", { Rotation = 90, Color = ColorSequence.new(rgb(36, 29, 60), rgb(13, 13, 20)) }, main)
+-- shrink to fit small screens
+local screen = workspace.CurrentCamera.ViewportSize
+make("UIScale", { Scale = math.min(1, screen.Y / 420) }, main)
+TweenService:Create(main, TweenInfo.new(0.35, Enum.EasingStyle.Quart), { Size = UDim2.new(0, 258, 0, 352) }):Play()
+local stroke = make("UIStroke", { Color = rgb(150, 100, 255), Thickness = 2 }, main)
+
+local title = label("✦ GUN STUDIO", UDim2.new(1, -80, 0, 32), UDim2.new(0, 12, 0, 0), 15, main)
+title.TextXAlignment, title.Active = Enum.TextXAlignment.Left, true
+local accent = make("Frame", { Size = UDim2.new(1, -24, 0, 2), Position = UDim2.new(0, 12, 0, 31),
+	BackgroundColor3 = stroke.Color, BorderSizePixel = 0 }, main)
+stroke:GetPropertyChangedSignal("Color"):Connect(function() accent.BackgroundColor3 = stroke.Color end)
+local minBtn = button("-", UDim2.new(0, 26, 0, 24), UDim2.new(1, -64, 0, 4), PANEL, main)
+local closeBtn = button("X", UDim2.new(0, 26, 0, 24), UDim2.new(1, -34, 0, 4), rgb(220, 60, 90), main)
+
+local content = make("Frame", {
+	Size = UDim2.new(1, 0, 1, -32), Position = UDim2.new(0, 0, 0, 32), BackgroundTransparency = 1,
+}, main)
+
+-- white ring around the color you picked
+local ring = make("UIStroke", { Color = WHITE, Thickness = 2.5, ApplyStrokeMode = Enum.ApplyStrokeMode.Border })
+local function pick(color)
+	isRainbow, selectedColor = false, color
+	stroke.Color = color
+end
+
+-- 10 columns of colors, lightest to darkest, then a gray row
+local rows = { { 0.25, 1 }, { 0.55, 1 }, { 1, 1 }, { 1, 0.7 }, { 1, 0.4 } }
+for c = 0, 9 do
+	for r = 0, 5 do
+		local color
+		if r < 5 then
+			color = Color3.fromHSV(c / 10, rows[r + 1][1], rows[r + 1][2])
+		else
+			local v = 1 - c / 9
+			color = Color3.new(v, v, v)
 		end
+		local tile = button("", UDim2.new(0, 21, 0, 21), UDim2.new(0, 6 + c * 25, 0, 6 + r * 25), color, content, 11)
+		tile.Activated:Connect(function()
+			pick(color)
+			ring.Parent = tile
+		end)
 	end
-	for _, obj in ipairs(list) do
-		local o = save(store, obj)
-		if not o then continue end
-		local part = obj:IsA("BasePart") and obj or o.Parent or obj.Parent
-		local po = part and part:IsA("BasePart") and save(store, part)
-		local isEffect = obj:IsA("ParticleEmitter") or obj:IsA("Beam") or obj:IsA("Trail") or obj:IsA("Light")
-		local s = (isEffect or (po and po.Material == Enum.Material.Neon)) and set.core or set.body
-		local color = colorOf(s.color)
-		local on = color ~= nil or s.tex ~= nil
-		local mat = MATS[s.mat]
-		local c = (s.tex and mat ~= Enum.Material.Neon) and WHITE or color or WHITE
+end
 
-		if obj:IsA("SurfaceAppearance") then
-			obj.Parent = (not on) and o.Parent or nil
-		elseif isEffect then
-			if obj:IsA("Light") then obj.Color = color or o.Color
-			else obj.Color = color and ColorSequence.new(color) or o.Color end
-		elseif not on then
-			for k, v in pairs(o) do obj[k] = v end
-		elseif obj:IsA("SpecialMesh") then
-			obj.TextureId = s.tex or ""
-			obj.VertexColor = V2(c.R, c.G, c.B)
-		elseif o.Transparency < 1 then -- keep hidden parts hidden
-			obj.Color, obj.Material = c, mat
-			obj.Transparency = mat == Enum.Material.Glass and 0.7 or o.Transparency
-			if obj:IsA("MeshPart") then obj.TextureID = s.tex or "" end
-			if obj:IsA("UnionOperation") then obj.UsePartColor = true end
+local rainbowBtn = button("🌈 Rainbow", UDim2.new(1, -16, 0, 28), UDim2.new(0, 8, 0, 158), rgb(255, 80, 160), content)
+rainbowBtn.TextStrokeTransparency = 0.4
+rainbowBtn.Activated:Connect(function()
+	isRainbow = true
+	ring.Parent = nil
+end)
+
+-- texture button: Smooth, Glass, Neon, ForceField
+local looks = { "Smooth", "Glass", "Neon", "ForceField" }
+local names = { "Smooth", "Invi", "Glowy", "Icy" } -- button text
+local look = 1
+local originals = {}
+local lookBtn = button("Material: " .. names[look], UDim2.new(1, -16, 0, 28), UDim2.new(0, 8, 0, 190), PANEL, content)
+lookBtn.Activated:Connect(function()
+	look = look % #looks + 1
+	lookBtn.Text = "Material: " .. names[look]
+end)
+
+-- picture ID box (leave it empty to remove the picture)
+local picture = nil
+local pictureBox = make("TextBox", {
+	Size = UDim2.new(1, -16, 0, 26), Position = UDim2.new(0, 8, 0, 222),
+	BackgroundColor3 = rgb(24, 22, 36), BorderSizePixel = 0,
+	Text = "", PlaceholderText = "Picture ID", ClearTextOnFocus = false,
+	Font = Enum.Font.GothamMedium, TextSize = 12, TextColor3 = WHITE,
+}, content)
+round(pictureBox, 9)
+make("UIStroke", { Color = PANEL, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, pictureBox)
+pictureBox.FocusLost:Connect(function()
+	local id = string.match(pictureBox.Text, "%d+")
+	picture = id and ("rbxthumb://type=Asset&id=" .. id .. "&w=420&h=420") or nil
+end)
+
+-- beam type button
+local beamNames = { "Smooth", "Thick", "Thin", "Glow" }
+local beamType = 1
+local beamBtn = button("Beam: Smooth", UDim2.new(1, -16, 0, 28), UDim2.new(0, 8, 0, 254), PANEL, content)
+beamBtn.Activated:Connect(function()
+	beamType = beamType % #beamNames + 1
+	beamBtn.Text = "Beam: " .. beamNames[beamType]
+end)
+
+local status = label("", UDim2.new(1, 0, 0, 16), UDim2.new(0, 0, 0, 284), 11, content)
+label("by 9_a38k on Discord", UDim2.new(1, 0, 0, 14), UDim2.new(0, 0, 0, 302), 10, content).TextColor3 = rgb(160, 150, 190)
+
+-- 0 = solid color, 1 = invisible tint
+local SEE_THROUGH = 0
+local tints = {}
+
+local function paintAll(item, color)
+	local tint = tints[item]
+	if not tint or not tint.Parent then
+		tint = make("Highlight", {
+			Adornee = item,
+			DepthMode = Enum.HighlightDepthMode.Occluded,
+			OutlineTransparency = 1,
+			FillTransparency = SEE_THROUGH,
+		}, item)
+		tints[item] = tint
+	end
+	tint.FillColor = color
+	-- the solid tint would hide the textures, so only use it on Smooth
+	tint.Enabled = look == 1 and not picture
+	-- paint the parts directly for textures and pictures
+	local direct = look > 1 or picture ~= nil
+
+	-- recolor the glow effects, which the tint doesn't cover
+	local parts = item:GetDescendants()
+	table.insert(parts, item)
+	for _, obj in ipairs(parts) do
+		if direct and obj:IsA("SurfaceAppearance") then
+			obj:Destroy()
+		elseif direct and obj:IsA("SpecialMesh") then
+			local c = (picture and look ~= 3) and Color3.new(1, 1, 1) or color
+			obj.TextureId = picture or ""
+			obj.VertexColor = Vector3.new(c.R, c.G, c.B)
+		elseif direct and obj:IsA("BasePart") then
+			originals[obj] = originals[obj] or obj.Transparency
+			if originals[obj] < 1 then -- keep hidden parts hidden
+				-- with a picture, your color only shows on Neon
+				obj.Color = (picture and look ~= 3) and Color3.new(1, 1, 1) or color
+				obj.Material = look == 1 and Enum.Material.SmoothPlastic or Enum.Material[looks[look]]
+				obj.Transparency = looks[look] == "Glass" and 0.7 or originals[obj]
+				if obj:IsA("MeshPart") then obj.TextureID = picture or "" end
+				if obj:IsA("UnionOperation") then obj.UsePartColor = true end
+			end
+		elseif obj:IsA("ParticleEmitter") or obj:IsA("Beam") or obj:IsA("Trail") then
+			obj.Color = ColorSequence.new(color)
+		elseif obj:IsA("Light") then
+			obj.Color = color
+		elseif obj:IsA("BasePart") then
+			if originals[obj] then
+				obj.Transparency = originals[obj]
+				obj.Material = Enum.Material.SmoothPlastic
+			end
+			if obj.Material == Enum.Material.Neon then obj.Color = color end
 		end
 	end
 end
 
 local function getGuns()
-	local found, char = {}, player.Character
+	local found = {}
+	local char = player.Character
+	-- gun on your waist
 	local root = char and char:FindFirstChild("HumanoidRootPart")
 	if root then
-		for _, p in ipairs(root:GetConnectedParts(true)) do
-			if p.Name == "GunDisplay" then table.insert(found, p) end
+		for _, part in ipairs(root:GetConnectedParts(true)) do
+			if part.Name == "GunDisplay" then table.insert(found, part) end
 		end
 	end
-	for _, box in pairs({ char, player:FindFirstChild("Backpack") }) do
-		for _, t in ipairs(box:GetChildren()) do
-			local n = string.lower(t.Name)
-			if t:IsA("Tool") and (n == "gun" or string.find(n, "matrixscope")) then table.insert(found, t) end
+	-- gun in your hand or backpack
+	for _, container in pairs({ char, player:FindFirstChild("Backpack") }) do
+		for _, tool in ipairs(container:GetChildren()) do
+			local name = string.lower(tool.Name)
+			if tool:IsA("Tool") and (name == "gun" or string.find(name, "matrixscope")) then
+				table.insert(found, tool)
+			end
 		end
 	end
 	return found
 end
 
--- same solid overlay as the first version, used for plain Smooth colors
-local tints = {}
-local function tint(item)
-	local t = tints[item]
-	if not t or not t.Parent then
-		t = Instance.new("Highlight")
-		t.Adornee = item
-		t.DepthMode = Enum.HighlightDepthMode.Occluded
-		t.OutlineTransparency, t.FillTransparency = 1, 0
-		t.Parent = item
-		tints[item] = t
-	end
-	local b, c = applied.body, applied.core
-	t.Enabled = b.color ~= nil and b.mat == 1 and not b.tex and not c.tex and (c.color == nil or c.color == b.color)
-	if t.Enabled then t.FillColor = colorOf(b.color) end
-end
-
----------------- UI helpers ----------------
-local function make(class, props, parent)
-	local obj = Instance.new(class)
-	for k, v in pairs(props) do obj[k] = v end
-	obj.Parent = parent
-	return obj
-end
-local function round(obj) make("UICorner", { CornerRadius = UDim.new(0, 5) }, obj) end
-local function at(x, y, w, h) return UDim2.fromOffset(x, y), UDim2.fromOffset(w, h) end
-
-local function text(class, str, parent, x, y, w, h)
-	local pos, size = at(x, y, w, h)
-	local t = make(class, { Text = str, Position = pos, Size = size, BackgroundColor3 = DARK,
-		BorderSizePixel = 0, Font = Enum.Font.GothamBold, TextSize = 11, TextColor3 = WHITE }, parent)
-	if class == "TextLabel" then t.BackgroundTransparency = 1 end
-	round(t)
-	return t
-end
-local function button(str, parent, x, y, w, h, fn)
-	local b = text("TextButton", str, parent, x, y, w, h)
-	b.Activated:Connect(fn)
-	return b
-end
-
-local gui = make("ScreenGui", { Name = "GunColoringMenu", ResetOnSpawn = false }, playerGui)
-local main = make("Frame", { Size = UDim2.fromOffset(500, 326), Position = UDim2.new(0.5, 0, 0.5, 0),
-	AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = BG, Active = true }, gui)
-round(main)
-local stroke = make("UIStroke", { Color = GRAY, Thickness = 2 }, main)
-local screen = workspace.CurrentCamera.ViewportSize
-make("UIScale", { Scale = math.min(1, screen.X / 520, screen.Y / 380) }, main)
-
-local title = text("TextLabel", "GUN COLORING", main, 10, 4, 400, 24)
-title.TextXAlignment, title.Active, title.TextSize = Enum.TextXAlignment.Left, true, 14
-local content = make("Frame", { Size = UDim2.fromOffset(500, 294), Position = UDim2.fromOffset(0, 32),
-	BackgroundTransparency = 1 }, main)
-local minBtn
-minBtn = button("-", main, 436, 4, 26, 24, function()
-	content.Visible = not content.Visible
-	main.Size = UDim2.fromOffset(500, content.Visible and 326 or 32)
-	minBtn.Text = content.Visible and "-" or "+"
+-- rainbow effect on the menu button
+local rainbowConn = RunService.RenderStepped:Connect(function()
+	rainbowBtn.BackgroundColor3 = Color3.fromHSV((os.clock() * 0.25) % 1, 0.85, 1)
 end)
-button("X", main, 468, 4, 26, 24, function() gui:Destroy() end).BackgroundColor3 = rgb(200, 55, 55)
 
----------------- preview ----------------
-local view = make("ViewportFrame", { Position = UDim2.fromOffset(8, 0), Size = UDim2.fromOffset(170, 112),
-	BackgroundColor3 = DARK, BorderSizePixel = 0, Ambient = rgb(170,170,170), LightColor = WHITE }, content)
-round(view)
-local cam = make("Camera", { FieldOfView = 40 }, view)
-view.CurrentCamera = cam
-
-local model, shown, center, dist, angle, spinning = nil, nil, V2(), 6, 0, true
-local function rebuild(gun)
-	if model then model:Destroy() end
-	viewStore, shown = newStore(), gun
-	model = Instance.new("Model")
-	if gun then
-		restore(gunStore) -- clone the original look, the loop repaints right after
-		local list = gun:GetDescendants()
-		table.insert(list, gun)
-		for _, p in ipairs(list) do
-			if p:IsA("BasePart") then
-				local was = p.Archivable
-				p.Archivable = true
-				local c = p:Clone()
-				p.Archivable = was
-				for _, d in ipairs(c:GetDescendants()) do
-					if d:IsA("BasePart") or d:IsA("JointInstance") or d:IsA("LuaSourceContainer") then d:Destroy() end
-				end
-				c.Anchored = true
-				c.Parent = model
-			end
-		end
-		if #model:GetChildren() > 0 then
-			local cf, size = model:GetBoundingBox()
-			center, dist = cf.Position, size.Magnitude * 1.3
-		end
-	end
-	model.Parent = view
-end
-
-local pauseBtn
-pauseBtn = button("Pause spin", content, 8, 116, 83, 22, function()
-	spinning = not spinning
-	pauseBtn.Text = spinning and "Pause spin" or "Spin"
-end)
-button("Reset angle", content, 95, 116, 83, 22, function() angle = 0 end)
-
----------------- settings ----------------
-local refreshers = {}
-local function refresh() for _, f in ipairs(refreshers) do f() end end
-
-local beamBtn = button("", content, 8, 142, 170, 22, function()
-	draft.beam = draft.beam % #BEAMS + 1
-	refresh()
-end)
-table.insert(refreshers, function() beamBtn.Text = "Beam: " .. BEAMS[draft.beam] end)
-
-text("TextLabel", "Presets", content, 8, 166, 170, 16)
-local presets = {
-	{ "Flux", rgb(255,255,255), rgb(150,70,255) }, { "Frost", rgb(215,240,255), rgb(40,190,255) },
-	{ "Toxic", rgb(30,35,30), rgb(100,255,40) }, { "Void", rgb(12,8,20), rgb(160,50,255) },
-	{ "Ember", rgb(35,25,25), rgb(255,110,20) }, { "Gold", rgb(255,200,60), rgb(255,245,180) },
-}
-for i, p in ipairs(presets) do
-	local b = button(p[1], content, 8 + ((i-1) % 3) * 58, 184 + math.floor((i-1) / 3) * 30, 54, 26, function()
-		draft.body.color, draft.core.color = p[2], p[3]
-		draft.body.tex, draft.core.tex = nil, nil
-		refresh()
-	end)
-	make("UIStroke", { Color = p[3], ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, b)
-end
-
-local swatches = { WHITE, rgb(20,20,20), rgb(255,50,50), rgb(255,150,0), rgb(255,230,40),
-	rgb(60,230,80), rgb(40,220,240), rgb(60,110,255), rgb(160,70,255), rgb(255,100,190) }
-
-local function section(key, name, y)
-	text("TextLabel", name, content, 188, y, 100, 16).TextXAlignment = Enum.TextXAlignment.Left
-	local hex = text("TextBox", "", content, 188, y + 20, 76, 22)
-	hex.PlaceholderText, hex.ClearTextOnFocus = "#hex", false
-	for i, color in ipairs(swatches) do
-		button("", content, 268 + (i-1) * 20, y + 22, 18, 18, function()
-			draft[key].color = color
-			refresh()
-		end).BackgroundColor3 = color
-	end
-	button("Rainbow", content, 402, y, 90, 18, function()
-		draft[key].color = "rainbow"
-		refresh()
-	end)
-	local tex = text("TextBox", "", content, 188, y + 46, 304, 22)
-	tex.PlaceholderText, tex.ClearTextOnFocus = "Texture ID (empty = none)", false
-	local mat = button("", content, 188, y + 72, 304, 22, function()
-		draft[key].mat = draft[key].mat % #MATS + 1
-		refresh()
-	end)
-	hex.FocusLost:Connect(function()
-		local h = hex.Text:match("^#?(%x%x%x%x%x%x)$")
-		if h then draft[key].color = Color3.fromHex(h) end
-		refresh()
-	end)
-	tex.FocusLost:Connect(function()
-		local id = tex.Text:match("%d+")
-		draft[key].tex = id and ("rbxthumb://type=Asset&id=" .. id .. "&w=420&h=420") or nil
-		refresh()
-	end)
-	table.insert(refreshers, function()
-		local s = draft[key]
-		hex.Text = typeof(s.color) == "Color3" and ("#" .. s.color:ToHex()) or ""
-		tex.Text = s.tex and s.tex:match("id=(%d+)") or ""
-		mat.Text = "Material: " .. MATNAMES[s.mat]
-	end)
-end
-section("body", "Body (skin)", 0)
-section("core", "Core (glow)", 108)
-
-local status = text("TextLabel", "", content, 188, 222, 304, 18)
-text("TextLabel", "by 9_a38k on Discord", content, 8, 270, 170, 18).TextColor3 = rgb(140,140,155)
-button("Reset defaults", content, 188, 250, 110, 30, function() draft = defaults(); refresh() end)
-button("Discard", content, 302, 250, 80, 30, function() draft = copy(applied); refresh() end)
-button("Apply", content, 386, 250, 106, 30, function()
-	applied = copy(draft)
-	status.Text = "Applied!"
-end).BackgroundColor3 = rgb(110, 70, 220)
-refresh()
-
----------------- loops ----------------
 local last = 0
-local loop = RunService.Heartbeat:Connect(function(dt)
-	if spinning then angle += dt end
-	cam.CFrame = CFrame.new(center + CFrame.Angles(0, angle, 0):VectorToWorldSpace(V2(0, dist * 0.25, dist)), center)
+local loop = RunService.Heartbeat:Connect(function()
 	if os.clock() - last < 0.05 then return end
 	last = os.clock()
+
+	if isRainbow then
+		selectedColor = Color3.fromHSV((os.clock() * 0.25) % 1, 0.85, 1)
+		stroke.Color = selectedColor
+	end
+	if not selectedColor and not picture then return end
+
 	local guns = getGuns()
-	if guns[1] ~= shown then rebuild(guns[1]) end
-	for _, gun in ipairs(guns) do paint(gun, applied, gunStore); tint(gun) end
-	paint(model or view, draft, viewStore)
-	stroke.Color = colorOf(draft.core.color) or GRAY
-	if #guns == 0 then status.Text = "Gun not found"
-	elseif status.Text == "Gun not found" then status.Text = "" end
+	status.Text = #guns > 0 and "Gun color on" or "Gun not found"
+	for _, gun in ipairs(guns) do paintAll(gun, selectedColor or Color3.new(1, 1, 1)) end
 end)
 
--- color your own shot trail
+-- color your shot trail
 local shotConn = workspace.DescendantAdded:Connect(function(obj)
-	if not obj:IsA("Beam") or obj.Name ~= "CustomBeam" then return end
-	if not applied.core.color and applied.beam == 1 then return end
+	if (not selectedColor and beamType == 1) or not obj:IsA("Beam") or obj.Name ~= "CustomBeam" then return end
 	task.defer(function()
 		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 		if not root then return end
+		-- only shots that start or end next to you
 		local mine = false
 		for _, a in pairs({ obj.Attachment0, obj.Attachment1 }) do
 			if (a.WorldPosition - root.Position).Magnitude < 12 then mine = true end
 		end
 		if not mine then return end
+		-- follow the game's own width changes so the beam still fades
 		local base0, base1, set0, set1 = obj.Width0, obj.Width1, nil, nil
 		while obj.Parent and gui.Parent do
-			local color = colorOf(applied.core.color)
-			if color then obj.Color = ColorSequence.new(color) end
-			local kind = BEAMS[applied.beam]
+			if selectedColor then obj.Color = ColorSequence.new(selectedColor) end
+			local kind = beamNames[beamType]
 			local size = (kind == "Thick" and 2.5) or (kind == "Thin" and 0.4) or (kind == "Glow" and 1.5) or 1
 			if size ~= 1 then
 				if obj.Width0 ~= set0 then base0 = obj.Width0 end
@@ -335,35 +259,60 @@ local shotConn = workspace.DescendantAdded:Connect(function(obj)
 				obj.Width0, obj.Width1 = base0 * size, base1 * size
 				set0, set1 = obj.Width0, obj.Width1
 			end
-			if kind == "Glow" then obj.LightEmission, obj.LightInfluence = 1, 0 end
+			if kind == "Glow" then
+				obj.LightEmission, obj.LightInfluence = 1, 0
+			end
 			RunService.RenderStepped:Wait()
 		end
 	end)
 end)
 
----------------- dragging ----------------
 local dragInput, dragStart, startPos
 title.InputBegan:Connect(function(input)
 	if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
 		dragInput, dragStart, startPos = input, input.Position, main.Position
 	end
 end)
-local moveConn = UIS.InputChanged:Connect(function(input)
+local moveConn = UserInputService.InputChanged:Connect(function(input)
 	if dragInput and (input == dragInput or input.UserInputType == Enum.UserInputType.MouseMovement) then
 		local d = input.Position - dragStart
 		main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
 	end
 end)
-local endConn = UIS.InputEnded:Connect(function(input)
+local endConn = UserInputService.InputEnded:Connect(function(input)
 	if input == dragInput then dragInput = nil end
+end)
+
+local minimized = false
+minBtn.Activated:Connect(function()
+	minimized = not minimized
+	minBtn.Text = minimized and "+" or "-"
+	if not minimized then content.Visible = true end
+
+	local style = minimized and Enum.EasingStyle.Quart or Enum.EasingStyle.Back
+	local anim = TweenService:Create(main, TweenInfo.new(0.3, style, Enum.EasingDirection.Out), {
+		Size = UDim2.new(0, 258, 0, minimized and 34 or 352),
+	})
+	anim.Completed:Connect(function(state)
+		if minimized and state == Enum.PlaybackState.Completed then content.Visible = false end
+	end)
+	anim:Play()
+end)
+local closing = false
+closeBtn.Activated:Connect(function()
+	if closing then return end
+	closing = true
+	-- slide-up animation, then remove the menu
+	local anim = TweenService:Create(main, TweenInfo.new(0.25, Enum.EasingStyle.Quart, Enum.EasingDirection.In), { Size = UDim2.new(0, 258, 0, 0) })
+	anim.Completed:Connect(function() gui:Destroy() end)
+	anim:Play()
 end)
 
 gui.Destroying:Connect(function()
 	loop:Disconnect()
-	shotConn:Disconnect()
 	moveConn:Disconnect()
 	endConn:Disconnect()
-	restore(gunStore)
-	for _, t in pairs(tints) do t:Destroy() end
+	shotConn:Disconnect()
+	rainbowConn:Disconnect()
+	for _, tint in pairs(tints) do tint:Destroy() end
 end)
-
