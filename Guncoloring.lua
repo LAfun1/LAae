@@ -652,7 +652,7 @@ cute("TextButton", "MORE: wheel, beam, sound, admin", 14, 368, 272, 32, rgb(95,1
 end)
 
 -- holiday decorations
-for _, d in ipairs({ { "🎄", -26, -30, 62 }, { "⭐", 34, -34, 30 }, { "⛄", 264, 378, 52 }, { "🎁", -20, 386, 40 } }) do
+for _, d in ipairs({ { "🎄", -26, -30, 62 }, { "⭐", 34, -34, 30 }, { "⛄", 274, 458, 46 }, { "🎁", -26, 464, 40 } }) do
 	make("TextLabel", { Text = d[1], Position = UDim2.fromOffset(d[2], d[3]), Size = UDim2.fromOffset(d[4], d[4]),
 		BackgroundTransparency = 1, TextScaled = true, ZIndex = 5 }, front)
 end
@@ -704,6 +704,149 @@ local pillEnd = UIS.InputEnded:Connect(function(input)
 	if not moved then show(not (front.Visible or main.Visible)) end
 end)
 gui.Destroying:Connect(function() pillMove:Disconnect(); pillEnd:Disconnect() end)
+
+---------------- animations + shift lock ----------------
+do
+	local Tween = game:GetService("TweenService")
+	local function tween(o, t, goal, style)
+		local a = Tween:Create(o, TweenInfo.new(t, style or Enum.EasingStyle.Quint), goal)
+		a:Play()
+		return a
+	end
+	local frontScale = front:FindFirstChildOfClass("UIScale")
+	local full = math.min(1, screen.Y / 540)
+	frontScale.Scale = full
+	front.Size = UDim2.fromOffset(300, 486)
+
+	-- tabs slide the list inside a clipped holder
+	local holder = make("Frame", { Position = list.Position, Size = list.Size, BackgroundTransparency = 1,
+		ClipsDescendants = true }, front)
+	list.Position, list.Size, list.Parent = UDim2.new(), UDim2.fromScale(1, 1), holder
+
+	local function cascade()
+		local n = 0
+		for _, row in ipairs(list:GetChildren()) do
+			if row:IsA("TextButton") then
+				local sc = row:FindFirstChildOfClass("UIScale") or make("UIScale", {}, row)
+				sc.Scale = 0
+				task.delay(n * 0.035, tween, sc, 0.35, { Scale = 1 }, Enum.EasingStyle.Back)
+				n += 1
+			end
+		end
+	end
+	local oldTab = 1
+	for i, chip in ipairs(chips) do
+		chip.Activated:Connect(function()
+			list.Position = UDim2.fromScale(i >= oldTab and 1 or -1, 0)
+			tween(list, 0.4, { Position = UDim2.new() })
+			oldTab = i
+			list.CanvasPosition = Vector2.zero
+			cascade()
+		end)
+	end
+
+	-- bounce on every button, glowing ring on the picked style
+	local ringSel = make("UIStroke", { Color = rgb(255,90,160), Thickness = 3, ApplyStrokeMode = Enum.ApplyStrokeMode.Border })
+	for _, b in ipairs(front:GetDescendants()) do
+		if b:IsA("TextButton") then
+			local sc = b:FindFirstChildOfClass("UIScale") or make("UIScale", {}, b)
+			b.MouseEnter:Connect(function() tween(sc, 0.2, { Scale = 1.05 }) end)
+			b.MouseLeave:Connect(function() tween(sc, 0.2, { Scale = 1 }) end)
+			b.Activated:Connect(function()
+				sc.Scale = 0.88
+				tween(sc, 0.35, { Scale = 1 }, Enum.EasingStyle.Back)
+				if b.Parent == list then ringSel.Parent = b end
+			end)
+		end
+	end
+
+	-- open / close pop
+	local isOpen = false
+	show = function(open)
+		isOpen = open
+		main.Visible, shade.Visible = false, open
+		if open then
+			front.Visible = true
+			frontScale.Scale = full * 0.5
+			tween(frontScale, 0.45, { Scale = full }, Enum.EasingStyle.Back)
+			cascade()
+		else
+			tween(frontScale, 0.2, { Scale = 0 }).Completed:Connect(function()
+				if not isOpen then front.Visible = false end
+			end)
+		end
+	end
+	openFront = function() show(true) end
+
+	-- shift lock and crosshairs
+	local locked, styleIndex = false, 1
+	local crosshairs = { { "Dot", "•" }, { "Plus", "+" }, { "Circle", "○" }, { "Heart", "♥" }, { "Star", "★" } }
+	local cross = make("TextLabel", { Text = "•", Size = UDim2.fromOffset(40, 40), Position = UDim2.fromScale(0.5, 0.5),
+		AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1, TextColor3 = rgb(255,120,180),
+		TextSize = 30, Font = Enum.Font.GothamBold, TextStrokeTransparency = 0.3, Visible = false }, gui)
+	local lockIcon = make("TextButton", { Text = "🔓", TextSize = 26, Size = UDim2.fromOffset(52, 52),
+		Position = UDim2.new(1, -74, 0.55, 0), BackgroundColor3 = rgb(255,248,244), Visible = false }, gui)
+	make("UICorner", { CornerRadius = UDim.new(1, 0) }, lockIcon)
+	local lockRow
+	local function setLock(on)
+		locked = on
+		cross.Visible = on
+		lockIcon.Text = on and "🔒" or "🔓"
+		lockRow.Text = on and "Shift lock: On" or "Shift lock: Off"
+		if on then lockIcon.Visible = true end
+		if not on then
+			UIS.MouseBehavior = Enum.MouseBehavior.Default
+			local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+			if hum then hum.AutoRotate = true; tween(hum, 0.25, { CameraOffset = Vector3.zero }) end
+		end
+	end
+	lockRow = cute("TextButton", "Shift lock: Off", 14, 406, 134, 32, rgb(255,150,190), white)
+	lockRow.Activated:Connect(function() setLock(not locked) end)
+	lockIcon.Activated:Connect(function() setLock(not locked) end)
+	local crossRow = cute("TextButton", "Cursor: Dot", 152, 406, 134, 32, rgb(150,120,220), white)
+	crossRow.Activated:Connect(function()
+		styleIndex = styleIndex % #crosshairs + 1
+		crossRow.Text = "Cursor: " .. crosshairs[styleIndex][1]
+		cross.Text = crosshairs[styleIndex][2]
+	end)
+	cute("TextButton", "🎲 Random", 14, 442, 134, 32, rgb(255,190,90), white).Activated:Connect(function()
+		local st = styles[math.random(#styles)]
+		local set = settings[tab]
+		set.color, set.look, set.picture = st[2], st[3], nil
+		current.Text = st[1]
+		refresh()
+	end)
+	local snowOn = true
+	local snowRow = cute("TextButton", "Snow: On", 152, 442, 134, 32, rgb(110,180,230), white)
+	snowRow.Activated:Connect(function()
+		snowOn = not snowOn
+		backGui.Enabled = snowOn
+		snowRow.Text = snowOn and "Snow: On" or "Snow: Off"
+	end)
+
+	local keyConn = UIS.InputBegan:Connect(function(input, typing)
+		if not typing and input.KeyCode == Enum.KeyCode.V then setLock(not locked) end
+	end)
+	RunService:BindToRenderStep("GunStudioLock", Enum.RenderPriority.Camera.Value + 1, function()
+		if not locked then return end
+		local char = player.Character
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		if not hum or not root or hum.Health <= 0 then return end
+		if UIS.MouseEnabled then UIS.MouseBehavior = Enum.MouseBehavior.LockCenter end
+		hum.AutoRotate = false
+		hum.CameraOffset = hum.CameraOffset:Lerp(Vector3.new(1.75, 0, 0), 0.2)
+		local look = workspace.CurrentCamera.CFrame.LookVector
+		local flat = Vector3.new(look.X, 0, look.Z)
+		if flat.Magnitude > 0.01 then root.CFrame = CFrame.lookAt(root.Position, root.Position + flat) end
+		cross.Rotation = math.sin(os.clock() * 3) * 8
+	end)
+	gui.Destroying:Connect(function()
+		setLock(false)
+		keyConn:Disconnect()
+		RunService:UnbindFromRenderStep("GunStudioLock")
+	end)
+end
 
 ---------------- loops ----------------
 local function paintWith(item, s)
