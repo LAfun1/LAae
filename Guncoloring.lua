@@ -184,26 +184,90 @@ end)
 local status = label("", UDim2.new(0, 228, 0, 16), UDim2.new(0, 264, 0, 134), 11, content)
 label("by 9_a38k on Discord", UDim2.new(0, 228, 0, 14), UDim2.new(0, 264, 0, 152), 10, content).TextColor3 = rgb(160, 150, 190)
 
--- 0 = flat solid color, 1 = no color. Higher shows more gun detail
-local SEE_THROUGH = 0.45
-local tints = {}
+
+-- tint that keeps the weapon's own texture and details
+local records = {} -- object -> original values
+
+local function makeProxy(part, texture)
+	local proxy = make("Part", { Name = "ColorProxy", Size = part.Size, CFrame = part.CFrame,
+		CanCollide = false, CanQuery = false, CanTouch = false, Massless = true }, nil)
+	local mesh = make("SpecialMesh", { MeshType = Enum.MeshType.FileMesh, MeshId = part.MeshId,
+		TextureId = texture, Scale = part.Size / part.MeshSize }, proxy)
+	make("WeldConstraint", { Part0 = part, Part1 = proxy }, proxy)
+	proxy.Parent = part
+	return proxy, mesh
+end
+
+local function tintKeep(item, color)
+	local list = item:GetDescendants()
+	table.insert(list, item)
+	local vertex = Vector3.new(color.R, color.G, color.B)
+	for _, obj in ipairs(list) do
+		if obj.Name == "ColorProxy" or obj.Parent and obj.Parent.Name == "ColorProxy" then continue end
+		local r = records[obj]
+		if obj:IsA("SpecialMesh") then
+			r = r or { VertexColor = obj.VertexColor }
+			obj.VertexColor = vertex
+		elseif obj:IsA("MeshPart") then
+			if not r then
+				if obj.Transparency >= 1 then continue end
+				local texture = obj.TextureID
+				local surface = obj:FindFirstChildOfClass("SurfaceAppearance")
+				if surface and texture == "" then pcall(function() texture = surface.ColorMap end) end
+				if texture ~= "" then
+					r = { Transparency = obj.Transparency }
+					r.proxy, r.mesh = makeProxy(obj, texture)
+				else
+					r = { Color = obj.Color }
+				end
+			end
+			if r.proxy then
+				r.mesh.VertexColor = vertex
+				obj.Transparency = 1
+			else
+				obj.Color = color
+				local surface = obj:FindFirstChildOfClass("SurfaceAppearance")
+				if surface then pcall(function() surface.Color = color end) end
+			end
+		elseif obj:IsA("BasePart") then
+			r = r or { Color = obj.Color }
+			obj.Color = color
+		elseif obj:IsA("ParticleEmitter") or obj:IsA("Beam") or obj:IsA("Trail") then
+			r = r or { Color = obj.Color }
+			obj.Color = ColorSequence.new(color)
+		elseif obj:IsA("Light") then
+			r = r or { Color = obj.Color }
+			obj.Color = color
+		end
+		records[obj] = r
+	end
+end
+
+local function untint(item)
+	for obj, r in pairs(records) do
+		if not item or obj == item or obj:IsDescendantOf(item) then
+			if r.proxy then r.proxy:Destroy() end
+			for _, key in ipairs({ "Color", "VertexColor", "Transparency" }) do
+				if r[key] ~= nil then obj[key] = r[key] end
+			end
+			if obj:IsA("MeshPart") then
+				local surface = obj:FindFirstChildOfClass("SurfaceAppearance")
+				if surface then pcall(function() surface.Color = Color3.new(1, 1, 1) end) end
+			end
+			records[obj] = nil
+		end
+	end
+end
 
 local function paintAll(item, color)
-	local tint = tints[item]
-	if not tint or not tint.Parent then
-		tint = make("Highlight", {
-			Adornee = item,
-			DepthMode = Enum.HighlightDepthMode.Occluded,
-			OutlineTransparency = 1,
-			FillTransparency = SEE_THROUGH,
-		}, item)
-		tints[item] = tint
-	end
-	tint.FillColor = color
-	-- the solid tint would hide the textures, so only use it on Smooth
-	tint.Enabled = look == 1 and not picture
 	-- paint the parts directly for textures and pictures
 	local direct = look > 1 or picture ~= nil
+	-- Smooth keeps the original look and only changes the color
+	if not direct then
+		tintKeep(item, color)
+		return
+	end
+	untint(item)
 
 	-- recolor the glow effects, which the tint doesn't cover
 	local parts = item:GetDescendants()
@@ -434,7 +498,6 @@ local throwConn = workspace.DescendantAdded:Connect(function(obj)
 	end)
 end)
 
-local bombTints = {}
 local bombConn = RunService.Heartbeat:Connect(function()
 	local seen = {}
 	for _, container in pairs({ player.Character, player:FindFirstChild("Backpack") }) do
@@ -452,32 +515,17 @@ local bombConn = RunService.Heartbeat:Connect(function()
 				seen[kind] = true
 				local color = bombColors[kind]
 				if color == "rainbow" then color = Color3.fromHSV((os.clock() * 0.25) % 1, 0.85, 1) end
-				local tint = bombTints[tool]
-				if color then
-					if not tint or not tint.Parent then
-						tint = make("Highlight", { Adornee = tool, DepthMode = Enum.HighlightDepthMode.Occluded,
-							OutlineTransparency = 1, FillTransparency = SEE_THROUGH }, tool)
-						bombTints[tool] = tint
-					end
-					tint.FillColor = color
-				elseif tint then
-					tint:Destroy()
-					bombTints[tool] = nil
-				end
+				if color then tintKeep(tool, color) else untint(tool) end
 			end
 		end
 	end
 	for target, info in pairs(thrown) do
 		local color = currentColor(info.kind)
 		if not target.Parent or not color then
-			if info.tint then info.tint:Destroy() end
+			untint(target)
 			thrown[target] = nil
 		else
-			if not info.tint or not info.tint.Parent then
-				info.tint = make("Highlight", { Adornee = target, DepthMode = Enum.HighlightDepthMode.Occluded,
-					OutlineTransparency = 1, FillTransparency = SEE_THROUGH }, target)
-			end
-			info.tint.FillColor = color
+			tintKeep(target, color)
 		end
 	end
 	bombStatus.Text = seen[editing] and "Bomb found" or "Bomb not found"
@@ -502,7 +550,5 @@ gui.Destroying:Connect(function()
 	dotConn:Disconnect()
 	bombConn:Disconnect()
 	throwConn:Disconnect()
-	for _, info in pairs(thrown) do if info.tint then info.tint:Destroy() end end
-	for _, tint in pairs(bombTints) do tint:Destroy() end
-	for _, tint in pairs(tints) do tint:Destroy() end
+	untint()
 end)
