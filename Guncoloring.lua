@@ -665,14 +665,45 @@ hideMenu = function() show(false) end
 
 -- round icon that always stays on screen: tap to open or close, drag to move
 pill:Destroy()
-pill = make("TextButton", { Text = "🎨", TextSize = 28, Size = UDim2.fromOffset(56, 56),
-	Position = UDim2.new(0, 14, 0.45, 0), BackgroundColor3 = rgb(255,248,244), Active = true,
-	Draggable = true, ZIndex = 20 }, gui)
+pill = make("TextButton", { Text = "🎨", TextSize = 28, Size = UDim2.fromOffset(60, 60),
+	Position = UDim2.new(0, 14, 0.45, 0), BackgroundColor3 = rgb(255,248,244), Active = true, ZIndex = 20 }, gui)
 make("UICorner", { CornerRadius = UDim.new(1, 0) }, pill)
-make("UIStroke", { Color = rgb(95,190,120), Thickness = 3, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, pill)
-pill.Activated:Connect(function()
-	show(not (front.Visible or main.Visible))
+make("UIStroke", { Color = rgb(255,120,170), Thickness = 3, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, pill)
+
+-- picture icon from your GitHub (keeps the emoji if your executor can't load it)
+local ICON_URL = "https://raw.githubusercontent.com/LAfun1/LAae/refs/heads/main/icon.jpg"
+task.spawn(function()
+	local ok, asset = pcall(function()
+		writefile("gunstudio_icon.jpg", game:HttpGet(ICON_URL))
+		return (getcustomasset or getsynasset)("gunstudio_icon.jpg")
+	end)
+	if ok and pill.Parent then
+		local image = make("ImageLabel", { Image = asset, Size = UDim2.fromScale(1, 1),
+			BackgroundTransparency = 1, ScaleType = Enum.ScaleType.Crop, ZIndex = 21 }, pill)
+		make("UICorner", { CornerRadius = UDim.new(1, 0) }, image)
+		pill.Text = ""
+	end
 end)
+
+-- a short press opens or closes the menu, a longer move drags the icon
+local press, pressAt, pillAt, moved
+pill.InputBegan:Connect(function(input)
+	if pressed(input) then press, pressAt, pillAt, moved = input, input.Position, pill.Position, false end
+end)
+local pillMove = UIS.InputChanged:Connect(function(input)
+	if not press or not (input == press or input.UserInputType == Enum.UserInputType.MouseMovement) then return end
+	local d = input.Position - pressAt
+	if d.Magnitude > 10 then moved = true end
+	if moved then
+		pill.Position = UDim2.new(pillAt.X.Scale, pillAt.X.Offset + d.X, pillAt.Y.Scale, pillAt.Y.Offset + d.Y)
+	end
+end)
+local pillEnd = UIS.InputEnded:Connect(function(input)
+	if not press or not pressed(input) then return end
+	press = nil
+	if not moved then show(not (front.Visible or main.Visible)) end
+end)
+gui.Destroying:Connect(function() pillMove:Disconnect(); pillEnd:Disconnect() end)
 
 ---------------- loops ----------------
 local function paintWith(item, s)
