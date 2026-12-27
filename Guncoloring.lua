@@ -347,4 +347,23 @@ title.InputBegan:Connect(function(input)
 	if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
 		dragInput, dragStart, startPos = input, input.Position, main.Position
 	end
-en
+end)
+local moveConn = UIS.InputChanged:Connect(function(input)
+	if dragInput and (input == dragInput or input.UserInputType == Enum.UserInputType.MouseMovement) then
+		local d = input.Position - dragStart
+		main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+	end
+end)
+local endConn = UIS.InputEnded:Connect(function(input)
+	if input == dragInput then dragInput = nil end
+end)
+
+gui.Destroying:Connect(function()
+	loop:Disconnect()
+	shotConn:Disconnect()
+	moveConn:Disconnect()
+	endConn:Disconnect()
+	restore(gunStore)
+	for _, t in pairs(tints) do t:Destroy() end
+end)
+
