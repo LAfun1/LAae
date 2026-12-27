@@ -358,7 +358,7 @@ closeBtn.Activated:Connect(function()
 end)
 
 ---------------- bomb menu ----------------
-local bombMenu = make("Frame", { Size = UDim2.fromOffset(258, 168), Position = UDim2.fromScale(0.5, 0.6),
+local bombMenu = make("Frame", { Size = UDim2.fromOffset(258, 200), Position = UDim2.fromScale(0.5, 0.6),
 	AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = rgb(24, 20, 40), Active = true,
 	Draggable = true, Visible = false }, gui)
 round(bombMenu, 16)
@@ -390,7 +390,49 @@ end)
 button("Reset", UDim2.fromOffset(117, 26), UDim2.fromOffset(133, 116), PANEL, bombMenu).Activated:Connect(function()
 	bombColors[editing] = nil
 end)
-local bombStatus = label("", UDim2.fromOffset(258, 18), UDim2.fromOffset(0, 146), 11, bombMenu)
+local bombStatus = label("", UDim2.fromOffset(258, 18), UDim2.fromOffset(0, 178), 11, bombMenu)
+
+-- hold your gold bomb and press this if it isn't detected by itself
+local goldItems = {}
+local function idOf(tool) return tool.Name .. "|" .. tool.TextureId end
+button("Held item = Gold bomb", UDim2.fromOffset(242, 26), UDim2.fromOffset(8, 148), PANEL, bombMenu).Activated:Connect(function()
+	local tool = player.Character and player.Character:FindFirstChildOfClass("Tool")
+	if tool then
+		goldItems[idOf(tool)] = true
+		choose("gold")
+	end
+end)
+
+local heldKind, heldAt, heldMeshes = "regular", 0, {}
+local function currentColor(kind)
+	local color = bombColors[kind]
+	if color == "rainbow" then return Color3.fromHSV((os.clock() * 0.25) % 1, 0.85, 1) end
+	return color
+end
+
+local function meshOf(obj)
+	if obj:IsA("MeshPart") or obj:IsA("SpecialMesh") then return obj.MeshId end
+end
+
+-- keep the color on the bomb after you throw it
+local thrown = {}
+local throwConn = workspace.DescendantAdded:Connect(function(obj)
+	if os.clock() - heldAt > 2 then return end
+	local kind = heldKind
+	task.defer(function()
+		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+		if not root or not obj.Parent or obj:FindFirstAncestorOfClass("Tool") then return end
+		local model = obj:FindFirstAncestorOfClass("Model")
+		if model and Players:GetPlayerFromCharacter(model) then return end
+		local mesh = meshOf(obj)
+		local named = (obj:IsA("BasePart") or obj:IsA("Model")) and string.find(string.lower(obj.Name), "bomb")
+		if not named and not (mesh and mesh ~= "" and heldMeshes[mesh]) then return end
+		local target = obj:IsA("SpecialMesh") and obj.Parent or obj
+		local where = target:IsA("Model") and target:GetPivot().Position or target:IsA("BasePart") and target.Position
+		if not where or (where - root.Position).Magnitude > 20 then return end
+		thrown[target] = { kind = kind }
+	end)
+end)
 
 local bombTints = {}
 local bombConn = RunService.Heartbeat:Connect(function()
@@ -398,8 +440,15 @@ local bombConn = RunService.Heartbeat:Connect(function()
 	for _, container in pairs({ player.Character, player:FindFirstChild("Backpack") }) do
 		for _, tool in ipairs(container:GetChildren()) do
 			local name = string.lower(tool.Name)
-			if tool:IsA("Tool") and string.find(name, "bomb") then
-				local kind = string.find(name, "gold") and "gold" or "regular"
+			if tool:IsA("Tool") and (goldItems[idOf(tool)] or string.find(name, "bomb")) then
+				local kind = (goldItems[idOf(tool)] or string.find(name, "gold")) and "gold" or "regular"
+				if container == player.Character then
+					heldKind, heldAt = kind, os.clock()
+					for _, obj in ipairs(tool:GetDescendants()) do
+						local mesh = meshOf(obj)
+						if mesh then heldMeshes[mesh] = true end
+					end
+				end
 				seen[kind] = true
 				local color = bombColors[kind]
 				if color == "rainbow" then color = Color3.fromHSV((os.clock() * 0.25) % 1, 0.85, 1) end
@@ -416,6 +465,19 @@ local bombConn = RunService.Heartbeat:Connect(function()
 					bombTints[tool] = nil
 				end
 			end
+		end
+	end
+	for target, info in pairs(thrown) do
+		local color = currentColor(info.kind)
+		if not target.Parent or not color then
+			if info.tint then info.tint:Destroy() end
+			thrown[target] = nil
+		else
+			if not info.tint or not info.tint.Parent then
+				info.tint = make("Highlight", { Adornee = target, DepthMode = Enum.HighlightDepthMode.Occluded,
+					OutlineTransparency = 1, FillTransparency = SEE_THROUGH }, target)
+			end
+			info.tint.FillColor = color
 		end
 	end
 	bombStatus.Text = seen[editing] and "Bomb found" or "Bomb not found"
@@ -439,6 +501,8 @@ gui.Destroying:Connect(function()
 	rainbowConn:Disconnect()
 	dotConn:Disconnect()
 	bombConn:Disconnect()
+	throwConn:Disconnect()
+	for _, info in pairs(thrown) do if info.tint then info.tint:Destroy() end end
 	for _, tint in pairs(bombTints) do tint:Destroy() end
 	for _, tint in pairs(tints) do tint:Destroy() end
 end)
