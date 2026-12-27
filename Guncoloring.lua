@@ -7,11 +7,13 @@ local UIS = game:GetService("UserInputService")
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
-local old = playerGui:FindFirstChild("GunColoringMenu")
-if old then old:Destroy() end
+for _, name in ipairs({ "GunColoringMenu", "GunStudioSnow" }) do
+	local old = playerGui:FindFirstChild(name)
+	if old then old:Destroy() end
+end
 
 local rgb = Color3.fromRGB
-local WHITE, PANEL, PURPLE = rgb(255,255,255), rgb(32,29,45), rgb(157,107,255)
+local WHITE, PANEL, PURPLE = rgb(255,255,255), rgb(232,224,255), rgb(178,140,255)
 local looks = { "Smooth", "Glass", "Neon", "ForceField" }
 local look, picture, originals = 1, nil, {}
 
@@ -209,7 +211,7 @@ local function ui(class, x, y, w, h, props, parent)
 	return o
 end
 local function textProps(text, color)
-	return { Text = text, BackgroundColor3 = color or PANEL, TextColor3 = WHITE, Font = Enum.Font.GothamBold, TextSize = 13 }
+	return { Text = text, BackgroundColor3 = color or PANEL, TextColor3 = rgb(40,10,80), Font = Enum.Font.GothamBlack, TextSize = 13 }
 end
 local function button(text, x, y, w, h, fn, color)
 	local b = ui("TextButton", x, y, w, h, textProps(text, color))
@@ -223,20 +225,19 @@ local function box(hint, x, y, w, h)
 end
 
 local p = textProps("gun studio")
-p.BackgroundTransparency, p.TextSize, p.TextXAlignment = 1, 20, Enum.TextXAlignment.Left
+p.TextSize = 18
 local title = ui("TextLabel", 16, 8, 150, 26, p)
-make("UIGradient", { Color = fade(WHITE, rgb(205,180,255), PURPLE) }, title)
 title.Active = true
 p = textProps("by 9_a38k | insp. i_.i_.i_.i_.")
-p.BackgroundTransparency, p.TextSize, p.TextXAlignment, p.TextTransparency = 1, 11, Enum.TextXAlignment.Left, 0.4
+p.TextSize = 11
 ui("TextLabel", 16, 32, 164, 14, p).TextSize = 9
 
 local refresh
 local tabButtons = {}
 for i, t in ipairs(tabs) do
-	tabButtons[t] = button(t, 180 + (i-1) * 74, 12, 68, 28, function() tab = t; refresh() end)
+	tabButtons[t] = button(t, 180 + (i-1) * 61, 12, 57, 28, function() tab = t; refresh() end)
 end
-button("X", 516, 12, 30, 28, function() gui:Destroy() end)
+button("X", 520, 12, 28, 28, function() gui:Destroy() end)
 
 ---------------- preview ----------------
 local view = ui("ViewportFrame", 14, 52, 300, 218, { BackgroundColor3 = rgb(27,25,38),
@@ -390,7 +391,8 @@ do
 	local welcome = make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 }, main)
 	local function line(text, y, size, color)
 		local l = ui("TextLabel", 0, y, 560, size + 8, textProps(text), welcome)
-		l.BackgroundTransparency, l.TextSize, l.TextColor3 = 1, size, color
+		l.BackgroundTransparency, l.TextSize = 0.08, size
+		l.Position, l.Size = UDim2.fromOffset(110, y), UDim2.fromOffset(340, size + 8)
 		return l
 	end
 	line("welcome", 88, 18, rgb(190,170,230))
@@ -411,6 +413,111 @@ do
 		zoom.Scale = full * 0.85
 		TweenService:Create(zoom, TweenInfo.new(0.4, Enum.EasingStyle.Back), { Scale = full }):Play()
 	end)
+end
+
+---------------- snowy backdrop ----------------
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+gui.DisplayOrder = 10
+local backGui = make("ScreenGui", { Name = "GunStudioSnow", IgnoreGuiInset = true, ResetOnSpawn = false,
+	DisplayOrder = 9 }, playerGui)
+local shade = make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = rgb(0,0,0),
+	BackgroundTransparency = 0.45, BorderSizePixel = 0 }, backGui)
+local flakes = {}
+for i = 1, 140 do
+	local z = math.random(2, 7)
+	local f = make("Frame", { Size = UDim2.fromOffset(z, z), BackgroundColor3 = WHITE, BorderSizePixel = 0,
+		BackgroundTransparency = 0.7 - z * 0.08 }, shade)
+	round(f, 8)
+	flakes[i] = { f = f, x = math.random(), y = math.random(), z = z }
+end
+local snowConn = RunService.RenderStepped:Connect(function(dt)
+	for i, k in ipairs(flakes) do
+		k.y = (k.y + dt * k.z * 0.022) % 1
+		k.f.Position = UDim2.new(k.x, math.sin(os.clock() * 1.3 + i) * k.z * 4, k.y, -8)
+	end
+end)
+
+-- hide button, so the menu doesn't block your game
+local pill
+local function show(open)
+	main.Visible, shade.Visible, pill.Visible = open, open, not open
+end
+button("-", 488, 12, 28, 28, function() show(false) end)
+pill = button("gun studio", 0, 0, 110, 34, function() show(true) end)
+pill.Parent, pill.Position, pill.Visible = gui, UDim2.new(0, 12, 0.5, 0), false
+
+-- admin tab: sends your game's admin commands for you
+local adminPanel = ui("TextButton", 8, 50, 544, 304, { Text = "", AutoButtonColor = false,
+	BackgroundColor3 = rgb(16,12,28), ZIndex = 8, Visible = false })
+
+-- snow on the Admin tab too (it covers the menu's own snow)
+adminPanel.ClipsDescendants = true
+for i = 1, 50 do
+	local size = math.random(2, 4)
+	local f = make("Frame", { Size = UDim2.fromOffset(size, size), BackgroundColor3 = WHITE, BorderSizePixel = 0,
+		BackgroundTransparency = math.random(30, 70) / 100, ZIndex = 0 }, adminPanel)
+	round(f, 4)
+	table.insert(snow, { f = f, x = math.random(0, 544), y = math.random(0, 362), speed = size * 9 })
+end
+
+local function send(message)
+	local TextChatService = game:GetService("TextChatService")
+	return pcall(function()
+		if TextChatService.ChatVersion == Enum.ChatVersion.TextChatService then
+			TextChatService.TextChannels.RBXGeneral:SendAsync(message)
+		else
+			game:GetService("ReplicatedStorage").DefaultChatSystemChatEvents.SayMessageRequest:FireServer(message, "All")
+		end
+	end)
+end
+
+-- lets you type only the start of a username or display name
+local function fullName(typed)
+	local low = string.lower(typed)
+	for _, who in ipairs(Players:GetPlayers()) do
+		if string.sub(string.lower(who.Name), 1, #low) == low
+			or string.sub(string.lower(who.DisplayName), 1, #low) == low then
+			return who.Name
+		end
+	end
+	return typed
+end
+
+local note = ui("TextLabel", 20, 250, 504, 30, textProps("Type a name, then press Send"), adminPanel)
+for i, row in ipairs({ { "/sheriff", "Sheriff name", true }, { "/murderer", "Murderer name", true },
+	{ "/map", "Map name", false } }) do
+	local y = 20 + (i-1) * 70
+	local input = box(row[2], 20, y, 370, 46)
+	input.Parent = adminPanel
+	button("Send " .. row[1], 402, y, 122, 46, function()
+		local value = input.Text:match("^%s*(.-)%s*$")
+		if value == "" then note.Text = "Type a " .. string.lower(row[2]) .. " first"; return end
+		if row[3] then value = fullName(value) end
+		local command = row[1] .. " " .. value
+		note.Text = send(command) and ("Sent " .. command) or "Couldn't send it in this game"
+	end).Parent = adminPanel
+end
+button("Admin", 424, 12, 60, 28, function() adminPanel.Visible = not adminPanel.Visible end)
+for _, t in ipairs(tabs) do
+	tabButtons[t].Activated:Connect(function() adminPanel.Visible = false end)
+end
+
+-- purple to black gradient on the text only
+local function styleText(o)
+	if not (o:IsA("TextButton") or o:IsA("TextLabel")) or o.Text == "" then return end
+	local copy = make("TextLabel", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = o.Text,
+		Font = o.Font, TextSize = o.TextSize, TextColor3 = WHITE }, o)
+	make("UIGradient", { Rotation = 90, Color = ColorSequence.new(rgb(125,45,230), rgb(8,0,18)) }, copy)
+	o.TextTransparency = 1
+	o:GetPropertyChangedSignal("Text"):Connect(function() copy.Text = o.Text end)
+end
+-- white outline that follows the rounded buttons
+for _, o in ipairs(gui:GetDescendants()) do
+	if o:IsA("TextButton") and o.Text ~= "" then
+		make("UIStroke", { Color = rgb(150,100,255), Thickness = 1.5,
+			ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, o)
+	end
+	styleText(o)
 end
 
 ---------------- loops ----------------
@@ -476,4 +583,6 @@ gui.Destroying:Connect(function()
 	moveConn:Disconnect()
 	endConn:Disconnect()
 	untint()
+	snowConn:Disconnect()
+	backGui:Destroy()
 end)
