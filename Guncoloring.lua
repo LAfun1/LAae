@@ -184,6 +184,7 @@ local function itemsFor(which)
 	return found
 end
 
+local hideMenu
 ---------------- window ----------------
 local gui = make("ScreenGui", { Name = "GunColoringMenu", ResetOnSpawn = false }, playerGui)
 local main = make("Frame", { Size = UDim2.fromOffset(560, 362), Position = UDim2.fromScale(0.5, 0.5),
@@ -244,7 +245,7 @@ local tabButtons = {}
 for i, t in ipairs(tabs) do
 	tabButtons[t] = button(t, 180 + (i-1) * 61, 12, 57, 28, function() tab = t; refresh() end)
 end
-button("X", 520, 12, 28, 28, function() gui:Destroy() end)
+button("X", 520, 12, 28, 28, function() hideMenu() end)
 
 ---------------- preview ----------------
 local view = ui("ViewportFrame", 14, 52, 300, 218, { BackgroundColor3 = rgb(27,25,38),
@@ -584,7 +585,7 @@ local function cute(class, text, x, y, w, h, color, textColor, parent)
 end
 local white, ink = rgb(255,255,255), rgb(45,35,55)
 cute("TextLabel", "COLOR SCOPE", 62, 10, 180, 34, white, rgb(75,175,105)).TextSize = 22
-cute("TextButton", "X", 254, 10, 34, 34, rgb(240,100,115), white).Activated:Connect(function() gui:Destroy() end)
+cute("TextButton", "X", 254, 10, 34, 34, rgb(240,100,115), white).Activated:Connect(function() hideMenu() end)
 cute("TextButton", "-", 14, 10, 34, 34, rgb(255,190,90), white).Activated:Connect(function() show(false) end)
 local current = cute("TextLabel", "Pick a style", 14, 52, 272, 34, white, ink)
 
@@ -658,8 +659,20 @@ end
 
 openFront = function() main.Visible, front.Visible = false, true end
 show = function(open)
-	main.Visible, front.Visible, shade.Visible, pill.Visible = false, open, open, not open
+	main.Visible, front.Visible, shade.Visible = false, open, open
 end
+hideMenu = function() show(false) end
+
+-- round icon that always stays on screen: tap to open or close, drag to move
+pill:Destroy()
+pill = make("TextButton", { Text = "🎨", TextSize = 28, Size = UDim2.fromOffset(56, 56),
+	Position = UDim2.new(0, 14, 0.45, 0), BackgroundColor3 = rgb(255,248,244), Active = true,
+	Draggable = true, ZIndex = 20 }, gui)
+make("UICorner", { CornerRadius = UDim.new(1, 0) }, pill)
+make("UIStroke", { Color = rgb(95,190,120), Thickness = 3, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, pill)
+pill.Activated:Connect(function()
+	show(not (front.Visible or main.Visible))
+end)
 
 ---------------- loops ----------------
 local function paintWith(item, s)
