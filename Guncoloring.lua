@@ -26,6 +26,7 @@ end
 
 -- tint that keeps the weapon's own texture and details
 local records = {} -- object -> original values
+local applied = {} -- weapon -> which mode is on it right now
 
 local function makeProxy(part, texture)
 	local proxy = make("Part", { Name = "ColorProxy", Size = part.Size, CFrame = part.CFrame,
@@ -82,62 +83,68 @@ local function tintKeep(item, color)
 	end
 end
 
+-- puts a weapon back exactly how it was
 local function untint(item)
+	if item then applied[item] = nil else table.clear(applied) end
 	for obj, r in pairs(records) do
-		if not item or obj == item or obj:IsDescendantOf(item) then
+		local holder = r.Parent or obj -- hidden textures remember where they were
+		if not item or holder == item or holder:IsDescendantOf(item) then
 			if r.proxy then r.proxy:Destroy() end
-			for _, key in ipairs({ "Color", "VertexColor", "Transparency" }) do
-				if r[key] ~= nil then obj[key] = r[key] end
-			end
-			if obj:IsA("MeshPart") then
-				local surface = obj:FindFirstChildOfClass("SurfaceAppearance")
-				if surface then pcall(function() surface.Color = Color3.new(1, 1, 1) end) end
+			for _, key in ipairs({ "Color", "VertexColor", "Material", "Transparency", "TextureID", "TextureId", "UsePartColor", "Parent" }) do
+				if r[key] ~= nil then pcall(function() obj[key] = r[key] end) end
 			end
 			records[obj] = nil
 		end
 	end
 end
 
+local function save(obj, keys)
+	local r = records[obj]
+	if not r then
+		r = {}
+		for _, key in ipairs(keys) do r[key] = obj[key] end
+		records[obj] = r
+	end
+	return r
+end
+
 local function paintAll(item, color)
-	-- paint the parts directly for textures and pictures
-	local direct = look > 1 or picture ~= nil
 	-- Smooth keeps the original look and only changes the color
-	if not direct then
+	if look == 1 and not picture then
 		tintKeep(item, color)
 		return
 	end
-	untint(item)
-
-	-- recolor the glow effects, which the tint doesn't cover
+	local glass = looks[look] == "Glass" -- glass always stays clear, no colors
+	local c = (glass or (picture and look ~= 3)) and Color3.new(1, 1, 1) or color
+	local tex = not glass and picture or ""
 	local parts = item:GetDescendants()
 	table.insert(parts, item)
 	for _, obj in ipairs(parts) do
-		if direct and obj:IsA("SurfaceAppearance") then
-			obj:Destroy()
-		elseif direct and obj:IsA("SpecialMesh") then
-			local c = (picture and look ~= 3) and Color3.new(1, 1, 1) or color
-			obj.TextureId = picture or ""
+		if obj:IsA("SurfaceAppearance") then
+			save(obj, { "Parent" })
+			obj.Parent = nil
+		elseif obj:IsA("SpecialMesh") then
+			save(obj, { "TextureId", "VertexColor" })
+			obj.TextureId = tex
 			obj.VertexColor = Vector3.new(c.R, c.G, c.B)
-		elseif direct and obj:IsA("BasePart") then
-			originals[obj] = originals[obj] or obj.Transparency
-			if originals[obj] < 1 then -- keep hidden parts hidden
-				-- with a picture, your color only shows on Neon
-				obj.Color = (picture and look ~= 3) and Color3.new(1, 1, 1) or color
+		elseif obj:IsA("BasePart") then
+			local keys = { "Color", "Material", "Transparency" }
+			if obj:IsA("MeshPart") then table.insert(keys, "TextureID") end
+			if obj:IsA("UnionOperation") then table.insert(keys, "UsePartColor") end
+			local r = save(obj, keys)
+			if r.Transparency < 1 then -- keep hidden parts hidden
+				obj.Color = c
 				obj.Material = look == 1 and Enum.Material.SmoothPlastic or Enum.Material[looks[look]]
-				obj.Transparency = looks[look] == "Glass" and 0.7 or originals[obj]
-				if obj:IsA("MeshPart") then obj.TextureID = picture or "" end
+				obj.Transparency = glass and 0.7 or r.Transparency
+				if obj:IsA("MeshPart") then obj.TextureID = tex end
 				if obj:IsA("UnionOperation") then obj.UsePartColor = true end
 			end
-		elseif obj:IsA("ParticleEmitter") or obj:IsA("Beam") or obj:IsA("Trail") then
+		elseif not glass and (obj:IsA("ParticleEmitter") or obj:IsA("Beam") or obj:IsA("Trail")) then
+			save(obj, { "Color" })
 			obj.Color = ColorSequence.new(color)
-		elseif obj:IsA("Light") then
+		elseif not glass and obj:IsA("Light") then
+			save(obj, { "Color" })
 			obj.Color = color
-		elseif obj:IsA("BasePart") then
-			if originals[obj] then
-				obj.Transparency = originals[obj]
-				obj.Material = Enum.Material.SmoothPlastic
-			end
-			if obj.Material == Enum.Material.Neon then obj.Color = color end
 		end
 	end
 end
@@ -345,6 +352,7 @@ end)
 button("Rainbow", 332, 258, 214, 28, function() settings[tab].color = "rainbow"; refresh() end)
 
 local finishes = {}
+local shootId, soundBox, muted = nil, nil, {}
 for i, name in ipairs({ "Smooth", "Glass", "Glow", "Icy" }) do
 	finishes[i] = button(name, 14 + (i-1) * 76, 280, 70, 32, function() settings[tab].look = i; refresh() end)
 end
@@ -354,9 +362,42 @@ beamButton = button("Beam: Smooth", 332, 292, 214, 28, function()
 	beam = beam % #beams + 1
 	beamButton.Text = "Beam: " .. beams[beam]
 end)
+soundBox = box("Shoot sound ID", 332, 324, 214, 26)
+soundBox.FocusLost:Connect(function()
+	shootId = soundBox.Text:match("%d+")
+	soundBox.Text = shootId or ""
+end)
+
+local lastShot = 0
+local function playShot()
+	if not shootId or os.clock() - lastShot < 0.2 then return end
+	lastShot = os.clock()
+	local sound = make("Sound", { SoundId = "rbxassetid://" .. shootId, Volume = 1 }, game:GetService("SoundService"))
+	sound:Play()
+	game:GetService("Debris"):AddItem(sound, 8)
+end
+
+-- silence the gun's own shot sound while you use a custom one
+local function muteGun()
+	for sound, volume in pairs(muted) do
+		if not shootId then sound.Volume = volume; muted[sound] = nil end
+	end
+	if not shootId then return end
+	for _, item in ipairs(itemsFor("Gun")) do
+		for _, d in ipairs(item:GetDescendants()) do
+			local n = string.lower(d.Name)
+			if d:IsA("Sound") and (n:find("shoot") or n:find("shot") or n:find("fire")) then
+				muted[d] = muted[d] or d.Volume
+				d.Volume = 0
+			end
+		end
+	end
+end
+
 button("Reset", 14, 320, 298, 30, function()
 	settings[tab] = { look = 1 }
 	for _, item in ipairs(itemsFor(tab)) do untint(item) end
+	if tab == "Gun" then shootId, soundBox.Text, beam, beamButton.Text = nil, "", 1, "Beam: Smooth" end
 	shown = nil
 	refresh()
 end)
@@ -376,9 +417,11 @@ refresh = function()
 	hex.Text = typeof(s.color) == "Color3" and ("#" .. s.color:ToHex()) or ""
 	pic.Text = s.picture and s.picture:match("id=(%d+)") or ""
 	beamButton.Visible, goldButton.Visible = tab == "Gun", tab == "Gold"
+	soundBox.Visible = tab == "Gun"
 end
 refresh()
 
+local openFront
 ---------------- welcome screen ----------------
 do
 	local hidden = {}
@@ -406,6 +449,7 @@ do
 		{ Scale = 1.08 }):Play()
 	enter.Activated:Connect(function()
 		welcome:Destroy()
+		if openFront then task.defer(openFront) end
 		for child in pairs(hidden) do child.Visible = true end
 		refresh()
 		local zoom = main:FindFirstChildOfClass("UIScale")
@@ -439,10 +483,11 @@ end)
 
 -- hide button, so the menu doesn't block your game
 local pill
-local function show(open)
+local show
+function show(open)
 	main.Visible, shade.Visible, pill.Visible = open, open, not open
 end
-button("-", 488, 12, 28, 28, function() show(false) end)
+button("<", 488, 12, 28, 28, function() openFront() end)
 pill = button("gun studio", 0, 0, 110, 34, function() show(true) end)
 pill.Parent, pill.Position, pill.Visible = gui, UDim2.new(0, 12, 0.5, 0), false
 
@@ -520,10 +565,113 @@ for _, o in ipairs(gui:GetDescendants()) do
 	styleText(o)
 end
 
+---------------- cute front menu ----------------
+-- add your own textures here: { "Name", "texture id" }
+local MY_TEXTURES = {
+}
+local front = make("Frame", { Size = UDim2.fromOffset(300, 410), Position = UDim2.fromScale(0.5, 0.5),
+	AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = rgb(255,248,244), Active = true,
+	Draggable = true, Visible = false }, gui)
+round(front, 20)
+make("UIStroke", { Color = rgb(95,190,120), Thickness = 4 }, front)
+make("UIScale", { Scale = math.min(1, screen.Y / 470) }, front)
+
+local function cute(class, text, x, y, w, h, color, textColor, parent)
+	local o = ui(class, x, y, w, h, { Text = text, BackgroundColor3 = color, TextColor3 = textColor,
+		Font = Enum.Font.FredokaOne, TextSize = 16 }, parent or front)
+	o:FindFirstChildOfClass("UICorner").CornerRadius = UDim.new(0, 14)
+	return o
+end
+local white, ink = rgb(255,255,255), rgb(45,35,55)
+cute("TextLabel", "COLOR SCOPE", 62, 10, 180, 34, white, rgb(75,175,105)).TextSize = 22
+cute("TextButton", "X", 254, 10, 34, 34, rgb(240,100,115), white).Activated:Connect(function() gui:Destroy() end)
+cute("TextButton", "-", 14, 10, 34, 34, rgb(255,190,90), white).Activated:Connect(function() show(false) end)
+local current = cute("TextLabel", "Pick a style", 14, 52, 272, 34, white, ink)
+
+local function restoreTab()
+	settings[tab] = { look = 1 }
+	for _, item in ipairs(itemsFor(tab)) do untint(item) end
+	shown = nil
+	current.Text = "Normal"
+	refresh()
+end
+cute("TextButton", "NORMAL - RESTORE", 14, 90, 272, 34, white, ink).Activated:Connect(restoreTab)
+
+local tabColors = { rgb(80,190,110), rgb(195,70,75), rgb(240,160,60), rgb(150,100,185) }
+local chips = {}
+for i, t in ipairs(tabs) do
+	chips[i] = cute("TextButton", t, 14 + (i-1) * 69, 130, 65, 34, tabColors[i], white)
+	chips[i].Activated:Connect(function()
+		tab = t
+		for j, c in ipairs(chips) do c.BackgroundTransparency = j == i and 0 or 0.45 end
+		current.Text = t .. " selected"
+		refresh()
+	end)
+	chips[i].BackgroundTransparency = i == 1 and 0 or 0.45
+end
+
+local search = cute("TextBox", "", 14, 170, 272, 32, white, ink)
+search.PlaceholderText, search.ClearTextOnFocus = "Search styles...", false
+local list = make("ScrollingFrame", { Position = UDim2.fromOffset(14, 208), Size = UDim2.fromOffset(272, 154),
+	BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 5, CanvasSize = UDim2.new(),
+	AutomaticCanvasSize = Enum.AutomaticSize.Y }, front)
+make("UIListLayout", { Padding = UDim.new(0, 6) }, list)
+
+-- name, color, finish (1 Smooth, 2 Glass, 3 Glow, 4 Icy), texture id
+local styles = {
+	{ "Frog Pond", rgb(110,215,130), 1 }, { "Lemon Star", rgb(255,210,50), 1 },
+	{ "Strawberry Milk", rgb(255,135,190), 1 }, { "Blue Raspberry", rgb(120,200,255), 1 },
+	{ "Candy Cane", rgb(235,55,70), 3 }, { "Snow Angel", rgb(240,248,255), 3 },
+	{ "Frostbite", rgb(150,230,255), 4 }, { "Grape Soda", rgb(170,120,255), 1 },
+	{ "Gingerbread", rgb(185,115,65), 1 }, { "Crystal Clear", rgb(225,240,250), 2 },
+	{ "Rainbow", "rainbow", 1 },
+}
+for _, mine in ipairs(MY_TEXTURES) do table.insert(styles, { mine[1], rgb(255,255,255), 1, mine[2] }) end
+
+local rows = {}
+for _, st in ipairs(styles) do
+	local color = typeof(st[2]) == "Color3" and st[2] or rgb(255,170,90)
+	local b = cute("TextButton", st[1], 0, 0, 262, 34, color, ink, list)
+	rows[b] = string.lower(st[1])
+	b.Activated:Connect(function()
+		local set = settings[tab]
+		set.color, set.look = st[2], st[3]
+		set.picture = st[4] and ("rbxthumb://type=Asset&id=" .. st[4] .. "&w=420&h=420") or nil
+		current.Text = st[1]
+		refresh()
+	end)
+end
+search:GetPropertyChangedSignal("Text"):Connect(function()
+	local query = string.lower(search.Text)
+	for b, name in pairs(rows) do b.Visible = string.find(name, query, 1, true) ~= nil end
+end)
+
+cute("TextButton", "MORE: wheel, beam, sound, admin", 14, 368, 272, 32, rgb(95,190,120), white).Activated:Connect(function()
+	front.Visible, main.Visible = false, true
+end)
+
+-- holiday decorations
+for _, d in ipairs({ { "🎄", -26, -30, 62 }, { "⭐", 34, -34, 30 }, { "⛄", 264, 378, 52 }, { "🎁", -20, 386, 40 } }) do
+	make("TextLabel", { Text = d[1], Position = UDim2.fromOffset(d[2], d[3]), Size = UDim2.fromOffset(d[4], d[4]),
+		BackgroundTransparency = 1, TextScaled = true, ZIndex = 5 }, front)
+end
+
+openFront = function() main.Visible, front.Visible = false, true end
+show = function(open)
+	main.Visible, front.Visible, shade.Visible, pill.Visible = false, open, open, not open
+end
+
 ---------------- loops ----------------
 local function paintWith(item, s)
 	local color = colorOf(s)
-	if not color and not s.picture then return end
+	local mode = s.look .. "|" .. (s.picture or "")
+	-- changing mode starts again from the original weapon
+	if applied[item] and applied[item] ~= mode then untint(item) end
+	if not color and not s.picture and s.look == 1 then
+		if applied[item] then untint(item) end
+		return
+	end
+	applied[item] = mode
 	look, picture = s.look, s.picture
 	paintAll(item, color or WHITE)
 end
@@ -538,6 +686,7 @@ local loop = RunService.Heartbeat:Connect(function(dt)
 		Vector3.new(0, dist * 0.25, dist)), center)
 	if os.clock() - last < 0.05 then return end
 	last = os.clock()
+	muteGun()
 	local current = itemsFor(tab)[1]
 	if current ~= shown then rebuild(current) end
 	for _, t in ipairs(tabs) do
@@ -569,10 +718,21 @@ local worldConn = workspace.DescendantAdded:Connect(function(obj)
 				if (a.WorldPosition - root.Position).Magnitude < 12 then mine = true end
 			end
 			if not mine then return end
-			local size = beam == 2 and 2.5 or beam == 3 and 0.4 or 1
-			obj.Width0, obj.Width1 = obj.Width0 * size, obj.Width1 * size
-			local color = colorOf(settings.Gun)
-			if color then obj.Color = ColorSequence.new(color) end
+			playShot()
+			-- keep re-applying, because the game changes the beam while it fades
+			local base0, base1, set0, set1 = obj.Width0, obj.Width1, nil, nil
+			while obj.Parent and gui.Parent do
+				local color = colorOf(settings.Gun)
+				if color then obj.Color = ColorSequence.new(color) end
+				local size = beam == 2 and 2.5 or beam == 3 and 0.4 or 1
+				if size ~= 1 then
+					if obj.Width0 ~= set0 then base0 = obj.Width0 end
+					if obj.Width1 ~= set1 then base1 = obj.Width1 end
+					obj.Width0, obj.Width1 = base0 * size, base1 * size
+					set0, set1 = obj.Width0, obj.Width1
+				end
+				RunService.RenderStepped:Wait()
+			end
 		end
 	end)
 end)
@@ -580,6 +740,7 @@ end)
 gui.Destroying:Connect(function()
 	loop:Disconnect()
 	worldConn:Disconnect()
+	for sound, volume in pairs(muted) do sound.Volume = volume end
 	moveConn:Disconnect()
 	endConn:Disconnect()
 	untint()
