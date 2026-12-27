@@ -112,6 +112,23 @@ local function getGuns()
 	return found
 end
 
+-- same solid overlay as the first version, used for plain Smooth colors
+local tints = {}
+local function tint(item)
+	local t = tints[item]
+	if not t or not t.Parent then
+		t = Instance.new("Highlight")
+		t.Adornee = item
+		t.DepthMode = Enum.HighlightDepthMode.Occluded
+		t.OutlineTransparency, t.FillTransparency = 1, 0
+		t.Parent = item
+		tints[item] = t
+	end
+	local b, c = applied.body, applied.core
+	t.Enabled = b.color ~= nil and b.mat == 1 and not b.tex and not c.tex and (c.color == nil or c.color == b.color)
+	if t.Enabled then t.FillColor = colorOf(b.color) end
+end
+
 ---------------- UI helpers ----------------
 local function make(class, props, parent)
 	local obj = Instance.new(class)
@@ -269,7 +286,7 @@ section("body", "Body (skin)", 0)
 section("core", "Core (glow)", 108)
 
 local status = text("TextLabel", "", content, 188, 222, 304, 18)
-text("TextLabel", "by i_.i_.i_.i_. on Discord", content, 8, 270, 170, 18).TextColor3 = rgb(140,140,155)
+text("TextLabel", "by 9_a38k on Discord", content, 8, 270, 170, 18).TextColor3 = rgb(140,140,155)
 button("Reset defaults", content, 188, 250, 110, 30, function() draft = defaults(); refresh() end)
 button("Discard", content, 302, 250, 80, 30, function() draft = copy(applied); refresh() end)
 button("Apply", content, 386, 250, 106, 30, function()
@@ -287,7 +304,7 @@ local loop = RunService.Heartbeat:Connect(function(dt)
 	last = os.clock()
 	local guns = getGuns()
 	if guns[1] ~= shown then rebuild(guns[1]) end
-	for _, gun in ipairs(guns) do paint(gun, applied, gunStore) end
+	for _, gun in ipairs(guns) do paint(gun, applied, gunStore); tint(gun) end
 	paint(model or view, draft, viewStore)
 	stroke.Color = colorOf(draft.core.color) or GRAY
 	if #guns == 0 then status.Text = "Gun not found"
@@ -330,21 +347,4 @@ title.InputBegan:Connect(function(input)
 	if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
 		dragInput, dragStart, startPos = input, input.Position, main.Position
 	end
-end)
-local moveConn = UIS.InputChanged:Connect(function(input)
-	if dragInput and (input == dragInput or input.UserInputType == Enum.UserInputType.MouseMovement) then
-		local d = input.Position - dragStart
-		main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
-	end
-end)
-local endConn = UIS.InputEnded:Connect(function(input)
-	if input == dragInput then dragInput = nil end
-end)
-
-gui.Destroying:Connect(function()
-	loop:Disconnect()
-	shotConn:Disconnect()
-	moveConn:Disconnect()
-	endConn:Disconnect()
-	restore(gunStore)
-end)
+en
