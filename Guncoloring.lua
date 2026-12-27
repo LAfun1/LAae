@@ -38,21 +38,68 @@ local function button(text, size, pos, color, parent, radius)
 		TextSize = 13, TextColor3 = WHITE,
 	}, parent)
 	round(b, radius or 9)
+	-- grow on hover, squish on press, bounce back
+	local scale = make("UIScale", {}, b)
+	local function grow(n, style)
+		TweenService:Create(scale, TweenInfo.new(0.2, style or Enum.EasingStyle.Quad), { Scale = n }):Play()
+	end
+	local hover = text == "" and 1.22 or 1.04
+	b.MouseEnter:Connect(function() grow(hover) end)
+	b.MouseLeave:Connect(function() grow(1) end)
+	b.MouseButton1Down:Connect(function() grow(0.88) end)
+	b.MouseButton1Up:Connect(function() grow(hover, Enum.EasingStyle.Back) end)
+	b.Activated:Connect(function()
+		task.delay(0.15, grow, 1, Enum.EasingStyle.Back)
+	end)
 	return b
 end
 
 local gui = make("ScreenGui", { Name = "GunColoringMenu", ResetOnSpawn = false }, playerGui)
 local main = make("Frame", {
-	Size = UDim2.new(0, 258, 0, 0), Position = UDim2.new(0, 16, 0.08, 0),
+	Size = UDim2.new(0, 500, 0, 204), Position = UDim2.new(0, 16, 0.08, 0),
 	BackgroundColor3 = WHITE, Active = true, ClipsDescendants = true,
 }, gui)
 round(main, 16)
 make("UIGradient", { Rotation = 90, Color = ColorSequence.new(rgb(36, 29, 60), rgb(13, 13, 20)) }, main)
 -- shrink to fit small screens
 local screen = workspace.CurrentCamera.ViewportSize
-make("UIScale", { Scale = math.min(1, screen.Y / 420) }, main)
-TweenService:Create(main, TweenInfo.new(0.35, Enum.EasingStyle.Quart), { Size = UDim2.new(0, 258, 0, 352) }):Play()
-local stroke = make("UIStroke", { Color = rgb(150, 100, 255), Thickness = 2 }, main)
+local fit = math.min(1, screen.X / 540, screen.Y / 300)
+local mainScale = make("UIScale", { Scale = 0 }, main)
+-- pop in
+TweenService:Create(mainScale, TweenInfo.new(0.5, Enum.EasingStyle.Back), { Scale = fit }):Play()
+local stroke = make("UIStroke", { Color = rgb(150, 100, 255), Thickness = 2.5 }, main)
+-- shine that travels around the border
+local shine = make("UIGradient", { Transparency = NumberSequence.new({
+	NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.5, 0.75), NumberSequenceKeypoint.new(1, 0) }) }, stroke)
+
+-- background dots that scatter away from the cursor
+local GuiService = game:GetService("GuiService")
+local dots = {}
+for i = 1, 90 do
+	local home = Vector2.new(math.random(6, 494), math.random(6, 198))
+	local size = math.random(2, 4)
+	local dot = make("Frame", { Size = UDim2.fromOffset(size, size), AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromOffset(home.X, home.Y), BackgroundColor3 = rgb(190, 170, 255),
+		BackgroundTransparency = math.random(30, 70) / 100, BorderSizePixel = 0, ZIndex = 0 }, main)
+	round(dot, 4)
+	dots[i] = { obj = dot, home = home, pos = home }
+end
+local dotConn = RunService.RenderStepped:Connect(function(dt)
+	if mainScale.Scale <= 0 then return end
+	local inset = GuiService:GetGuiInset()
+	local mouse = (UserInputService:GetMouseLocation() - inset - main.AbsolutePosition) / mainScale.Scale
+	for i, d in ipairs(dots) do
+		-- gentle drift around the starting spot
+		local goal = d.home + Vector2.new(math.sin(os.clock() + i) * 4, math.cos(os.clock() * 0.8 + i) * 4)
+		local away = d.pos - mouse
+		local dist = away.Magnitude
+		if dist > 0.1 and dist < 55 then
+			goal = d.pos + away.Unit * (55 - dist)
+		end
+		d.pos = d.pos:Lerp(goal, math.min(1, dt * 7))
+		d.obj.Position = UDim2.fromOffset(d.pos.X, d.pos.Y)
+	end
+end)
 
 local title = label("GUN STUDIO", UDim2.new(1, -80, 0, 32), UDim2.new(0, 12, 0, 0), 15, main)
 title.TextXAlignment, title.Active = Enum.TextXAlignment.Left, true
@@ -92,7 +139,7 @@ for c = 0, 9 do
 	end
 end
 
-local rainbowBtn = button("🌈 Rainbow", UDim2.new(1, -16, 0, 28), UDim2.new(0, 8, 0, 158), rgb(255, 80, 160), content)
+local rainbowBtn = button("🌈 Rainbow", UDim2.new(0, 228, 0, 28), UDim2.new(0, 264, 0, 6), rgb(255, 80, 160), content)
 rainbowBtn.TextStrokeTransparency = 0.4
 rainbowBtn.Activated:Connect(function()
 	isRainbow = true
@@ -104,7 +151,7 @@ local looks = { "Smooth", "Glass", "Neon", "ForceField" }
 local names = { "Smooth", "Invi", "Glowy", "Icy" } -- button text
 local look = 1
 local originals = {}
-local lookBtn = button("Material: " .. names[look], UDim2.new(1, -16, 0, 28), UDim2.new(0, 8, 0, 190), PANEL, content)
+local lookBtn = button("Material: " .. names[look], UDim2.new(0, 228, 0, 28), UDim2.new(0, 264, 0, 38), PANEL, content)
 lookBtn.Activated:Connect(function()
 	look = look % #looks + 1
 	lookBtn.Text = "Material: " .. names[look]
@@ -113,7 +160,7 @@ end)
 -- picture ID box (leave it empty to remove the picture)
 local picture = nil
 local pictureBox = make("TextBox", {
-	Size = UDim2.new(1, -16, 0, 26), Position = UDim2.new(0, 8, 0, 222),
+	Size = UDim2.new(0, 228, 0, 26), Position = UDim2.new(0, 264, 0, 70),
 	BackgroundColor3 = rgb(24, 22, 36), BorderSizePixel = 0,
 	Text = "", PlaceholderText = "Picture ID", ClearTextOnFocus = false,
 	Font = Enum.Font.GothamMedium, TextSize = 12, TextColor3 = WHITE,
@@ -128,14 +175,14 @@ end)
 -- beam type button
 local beamNames = { "Smooth", "Thick", "Thin", "Glow" }
 local beamType = 1
-local beamBtn = button("Beam: Smooth", UDim2.new(1, -16, 0, 28), UDim2.new(0, 8, 0, 254), PANEL, content)
+local beamBtn = button("Beam: Smooth", UDim2.new(0, 228, 0, 28), UDim2.new(0, 264, 0, 100), PANEL, content)
 beamBtn.Activated:Connect(function()
 	beamType = beamType % #beamNames + 1
 	beamBtn.Text = "Beam: " .. beamNames[beamType]
 end)
 
-local status = label("", UDim2.new(1, 0, 0, 16), UDim2.new(0, 0, 0, 284), 11, content)
-label("by 9_a38k on Discord", UDim2.new(1, 0, 0, 14), UDim2.new(0, 0, 0, 302), 10, content).TextColor3 = rgb(160, 150, 190)
+local status = label("", UDim2.new(0, 228, 0, 16), UDim2.new(0, 264, 0, 134), 11, content)
+label("by 9_a38k on Discord", UDim2.new(0, 228, 0, 14), UDim2.new(0, 264, 0, 152), 10, content).TextColor3 = rgb(160, 150, 190)
 
 -- 0 = flat solid color, 1 = no color. Higher shows more gun detail
 local SEE_THROUGH = 0.45
@@ -217,6 +264,8 @@ end
 -- rainbow effect on the menu button
 local rainbowConn = RunService.RenderStepped:Connect(function()
 	rainbowBtn.BackgroundColor3 = Color3.fromHSV((os.clock() * 0.25) % 1, 0.85, 1)
+	shine.Rotation = (os.clock() * 90) % 360
+	ring.Thickness = 2.5 + math.sin(os.clock() * 5) * 0.8
 end)
 
 local last = 0
@@ -291,7 +340,7 @@ minBtn.Activated:Connect(function()
 
 	local style = minimized and Enum.EasingStyle.Quart or Enum.EasingStyle.Back
 	local anim = TweenService:Create(main, TweenInfo.new(0.3, style, Enum.EasingDirection.Out), {
-		Size = UDim2.new(0, 258, 0, minimized and 34 or 352),
+		Size = UDim2.new(0, 500, 0, minimized and 34 or 204),
 	})
 	anim.Completed:Connect(function(state)
 		if minimized and state == Enum.PlaybackState.Completed then content.Visible = false end
@@ -302,8 +351,8 @@ local closing = false
 closeBtn.Activated:Connect(function()
 	if closing then return end
 	closing = true
-	-- slide-up animation, then remove the menu
-	local anim = TweenService:Create(main, TweenInfo.new(0.25, Enum.EasingStyle.Quart, Enum.EasingDirection.In), { Size = UDim2.new(0, 258, 0, 0) })
+	-- shrink away, then remove the menu
+	local anim = TweenService:Create(mainScale, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.In), { Scale = 0 })
 	anim.Completed:Connect(function() gui:Destroy() end)
 	anim:Play()
 end)
@@ -314,5 +363,6 @@ gui.Destroying:Connect(function()
 	endConn:Disconnect()
 	shotConn:Disconnect()
 	rainbowConn:Disconnect()
+	dotConn:Disconnect()
 	for _, tint in pairs(tints) do tint:Destroy() end
 end)
