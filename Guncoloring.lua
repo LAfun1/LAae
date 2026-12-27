@@ -1,189 +1,26 @@
+-- Gun Studio by 9_a38k
+-- Inspired by i_.i_.i_.i_. on Discord
+
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
-local UserInputService = game:GetService("UserInputService")
-local TweenService = game:GetService("TweenService")
+local UIS = game:GetService("UserInputService")
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
-
 local old = playerGui:FindFirstChild("GunColoringMenu")
 if old then old:Destroy() end
 
-local selectedColor, isRainbow = nil, false
 local rgb = Color3.fromRGB
-local WHITE, PANEL = rgb(255, 255, 255), rgb(44, 42, 64)
+local WHITE, PANEL, PURPLE = rgb(255,255,255), rgb(32,29,45), rgb(157,107,255)
+local looks = { "Smooth", "Glass", "Neon", "ForceField" }
+local look, picture, originals = 1, nil, {}
 
 local function make(class, props, parent)
 	local obj = Instance.new(class)
-	for key, value in pairs(props) do obj[key] = value end
+	for k, v in pairs(props) do obj[k] = v end
 	obj.Parent = parent
 	return obj
 end
-
-local function round(obj, radius)
-	return make("UICorner", { CornerRadius = UDim.new(0, radius) }, obj)
-end
-
-local function label(text, size, pos, textSize, parent)
-	return make("TextLabel", {
-		Text = text, Size = size, Position = pos, TextSize = textSize,
-		BackgroundTransparency = 1, Font = Enum.Font.GothamBold, TextColor3 = WHITE,
-	}, parent)
-end
-
-local function button(text, size, pos, color, parent, radius)
-	local b = make("TextButton", {
-		Text = text, Size = size, Position = pos, BackgroundColor3 = color,
-		BorderSizePixel = 0, AutoButtonColor = true, Font = Enum.Font.GothamBold,
-		TextSize = 13, TextColor3 = WHITE,
-	}, parent)
-	round(b, radius or 9)
-	-- grow on hover, squish on press, bounce back
-	local scale = make("UIScale", {}, b)
-	local function grow(n, style)
-		TweenService:Create(scale, TweenInfo.new(0.2, style or Enum.EasingStyle.Quad), { Scale = n }):Play()
-	end
-	local hover = text == "" and 1.22 or 1.04
-	b.MouseEnter:Connect(function() grow(hover) end)
-	b.MouseLeave:Connect(function() grow(1) end)
-	b.MouseButton1Down:Connect(function() grow(0.88) end)
-	b.MouseButton1Up:Connect(function() grow(hover, Enum.EasingStyle.Back) end)
-	b.Activated:Connect(function()
-		task.delay(0.15, grow, 1, Enum.EasingStyle.Back)
-	end)
-	return b
-end
-
-local gui = make("ScreenGui", { Name = "GunColoringMenu", ResetOnSpawn = false }, playerGui)
-local main = make("Frame", {
-	Size = UDim2.new(0, 500, 0, 204), Position = UDim2.new(0, 16, 0.08, 0),
-	BackgroundColor3 = WHITE, Active = true, ClipsDescendants = true,
-}, gui)
-round(main, 16)
-make("UIGradient", { Rotation = 90, Color = ColorSequence.new(rgb(36, 29, 60), rgb(13, 13, 20)) }, main)
--- shrink to fit small screens
-local screen = workspace.CurrentCamera.ViewportSize
-local fit = math.min(1, screen.X / 540, screen.Y / 300)
-local mainScale = make("UIScale", { Scale = 0 }, main)
--- pop in
-TweenService:Create(mainScale, TweenInfo.new(0.5, Enum.EasingStyle.Back), { Scale = fit }):Play()
-local stroke = make("UIStroke", { Color = rgb(150, 100, 255), Thickness = 2.5 }, main)
--- shine that travels around the border
-local shine = make("UIGradient", { Transparency = NumberSequence.new({
-	NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.5, 0.75), NumberSequenceKeypoint.new(1, 0) }) }, stroke)
-
--- background dots that scatter away from the cursor
-local GuiService = game:GetService("GuiService")
-local dots = {}
-for i = 1, 90 do
-	local home = Vector2.new(math.random(6, 494), math.random(6, 198))
-	local size = math.random(2, 4)
-	local dot = make("Frame", { Size = UDim2.fromOffset(size, size), AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromOffset(home.X, home.Y), BackgroundColor3 = rgb(190, 170, 255),
-		BackgroundTransparency = math.random(30, 70) / 100, BorderSizePixel = 0, ZIndex = 0 }, main)
-	round(dot, 4)
-	dots[i] = { obj = dot, home = home, pos = home }
-end
-local dotConn = RunService.RenderStepped:Connect(function(dt)
-	if mainScale.Scale <= 0 then return end
-	local inset = GuiService:GetGuiInset()
-	local mouse = (UserInputService:GetMouseLocation() - inset - main.AbsolutePosition) / mainScale.Scale
-	for i, d in ipairs(dots) do
-		-- gentle drift around the starting spot
-		local goal = d.home + Vector2.new(math.sin(os.clock() + i) * 4, math.cos(os.clock() * 0.8 + i) * 4)
-		local away = d.pos - mouse
-		local dist = away.Magnitude
-		if dist > 0.1 and dist < 55 then
-			goal = d.pos + away.Unit * (55 - dist)
-		end
-		d.pos = d.pos:Lerp(goal, math.min(1, dt * 7))
-		d.obj.Position = UDim2.fromOffset(d.pos.X, d.pos.Y)
-	end
-end)
-
-local title = label("GUN STUDIO", UDim2.new(1, -80, 0, 32), UDim2.new(0, 12, 0, 0), 15, main)
-title.TextXAlignment, title.Active = Enum.TextXAlignment.Left, true
-local accent = make("Frame", { Size = UDim2.new(1, -24, 0, 2), Position = UDim2.new(0, 12, 0, 31),
-	BackgroundColor3 = stroke.Color, BorderSizePixel = 0 }, main)
-stroke:GetPropertyChangedSignal("Color"):Connect(function() accent.BackgroundColor3 = stroke.Color end)
-local minBtn = button("-", UDim2.new(0, 26, 0, 24), UDim2.new(1, -64, 0, 4), PANEL, main)
-local closeBtn = button("X", UDim2.new(0, 26, 0, 24), UDim2.new(1, -34, 0, 4), rgb(220, 60, 90), main)
-
-local content = make("Frame", {
-	Size = UDim2.new(1, 0, 1, -32), Position = UDim2.new(0, 0, 0, 32), BackgroundTransparency = 1,
-}, main)
-
--- white ring around the color you picked
-local ring = make("UIStroke", { Color = WHITE, Thickness = 2.5, ApplyStrokeMode = Enum.ApplyStrokeMode.Border })
-local function pick(color)
-	isRainbow, selectedColor = false, color
-	stroke.Color = color
-end
-
--- 10 columns of colors, lightest to darkest, then a gray row
-local rows = { { 0.25, 1 }, { 0.55, 1 }, { 1, 1 }, { 1, 0.7 }, { 1, 0.4 } }
-for c = 0, 9 do
-	for r = 0, 5 do
-		local color
-		if r < 5 then
-			color = Color3.fromHSV(c / 10, rows[r + 1][1], rows[r + 1][2])
-		else
-			local v = 1 - c / 9
-			color = Color3.new(v, v, v)
-		end
-		local tile = button("", UDim2.new(0, 21, 0, 21), UDim2.new(0, 6 + c * 25, 0, 6 + r * 25), color, content, 11)
-		tile.Activated:Connect(function()
-			pick(color)
-			ring.Parent = tile
-		end)
-	end
-end
-
-local rainbowBtn = button("🌈 Rainbow", UDim2.new(0, 228, 0, 28), UDim2.new(0, 264, 0, 6), rgb(255, 80, 160), content)
-rainbowBtn.TextStrokeTransparency = 0.4
-rainbowBtn.Activated:Connect(function()
-	isRainbow = true
-	ring.Parent = nil
-end)
-
--- texture button: Smooth, Glass, Neon, ForceField
-local looks = { "Smooth", "Glass", "Neon", "ForceField" }
-local names = { "Smooth", "Invi", "Glowy", "Icy" } -- button text
-local look = 1
-local originals = {}
-local lookBtn = button("Material: " .. names[look], UDim2.new(0, 228, 0, 28), UDim2.new(0, 264, 0, 38), PANEL, content)
-lookBtn.Activated:Connect(function()
-	look = look % #looks + 1
-	lookBtn.Text = "Material: " .. names[look]
-end)
-
--- picture ID box (leave it empty to remove the picture)
-local picture = nil
-local pictureBox = make("TextBox", {
-	Size = UDim2.new(0, 228, 0, 26), Position = UDim2.new(0, 264, 0, 70),
-	BackgroundColor3 = rgb(24, 22, 36), BorderSizePixel = 0,
-	Text = "", PlaceholderText = "Picture ID", ClearTextOnFocus = false,
-	Font = Enum.Font.GothamMedium, TextSize = 12, TextColor3 = WHITE,
-}, content)
-round(pictureBox, 9)
-make("UIStroke", { Color = PANEL, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, pictureBox)
-pictureBox.FocusLost:Connect(function()
-	local id = string.match(pictureBox.Text, "%d+")
-	picture = id and ("rbxthumb://type=Asset&id=" .. id .. "&w=420&h=420") or nil
-end)
-
--- beam type button
-local beamNames = { "Smooth", "Thick", "Thin", "Glow" }
-local beamType = 1
-local beamBtn = button("Beam: Smooth", UDim2.new(0, 228, 0, 28), UDim2.new(0, 264, 0, 100), PANEL, content)
-beamBtn.Activated:Connect(function()
-	beamType = beamType % #beamNames + 1
-	beamBtn.Text = "Beam: " .. beamNames[beamType]
-end)
-
-local status = label("", UDim2.new(0, 228, 0, 16), UDim2.new(0, 264, 0, 134), 11, content)
-label("by 9_a38k on Discord", UDim2.new(0, 228, 0, 14), UDim2.new(0, 264, 0, 152), 10, content).TextColor3 = rgb(160, 150, 190)
-
 
 -- tint that keeps the weapon's own texture and details
 local records = {} -- object -> original values
@@ -303,252 +140,340 @@ local function paintAll(item, color)
 	end
 end
 
-local function getGuns()
-	local found = {}
-	local char = player.Character
-	-- gun on your waist
+local tabs = { "Gun", "Knife", "Bomb", "Gold" }
+local settings = {}
+for _, t in ipairs(tabs) do settings[t] = { look = 1 } end
+local tab, goldItems, beam = "Gun", {}, 1
+local hue, sat, val = 0.73, 0.6, 1
+
+local function colorOf(s)
+	if s.color == "rainbow" then return Color3.fromHSV((os.clock() * 0.25) % 1, 0.85, 1) end
+	return s.color
+end
+local function idOf(t) return t.Name .. "|" .. t.TextureId end
+
+local function itemsFor(which)
+	local found, char = {}, player.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart")
-	if root then
-		for _, part in ipairs(root:GetConnectedParts(true)) do
-			if part.Name == "GunDisplay" or part.Name == "KnifeDisplay" then table.insert(found, part) end
+	if root and (which == "Gun" or which == "Knife") then
+		for _, p in ipairs(root:GetConnectedParts(true)) do
+			if p.Name == which .. "Display" then table.insert(found, p) end
 		end
 	end
-	-- gun in your hand or backpack
-	for _, container in pairs({ char, player:FindFirstChild("Backpack") }) do
-		for _, tool in ipairs(container:GetChildren()) do
-			local name = string.lower(tool.Name)
-			if tool:IsA("Tool") and (name == "gun" or name == "knife" or string.find(name, "scope")) then
-				table.insert(found, tool)
-			end
+	for _, box in pairs({ char, player:FindFirstChild("Backpack") }) do
+		for _, t in ipairs(box:GetChildren()) do
+			if not t:IsA("Tool") then continue end
+			local n = string.lower(t.Name)
+			local kind
+			if goldItems[idOf(t)] then kind = "Gold"
+			elseif string.find(n, "bomb") then kind = string.find(n, "gold") and "Gold" or "Bomb"
+			elseif n == "knife" then kind = "Knife"
+			elseif n == "gun" or string.find(n, "scope") then kind = "Gun" end
+			if kind == which then table.insert(found, t) end
 		end
 	end
 	return found
 end
 
--- rainbow effect on the menu button
-local rainbowConn = RunService.RenderStepped:Connect(function()
-	rainbowBtn.BackgroundColor3 = Color3.fromHSV((os.clock() * 0.25) % 1, 0.85, 1)
-	shine.Rotation = (os.clock() * 90) % 360
-	ring.Thickness = 2.5 + math.sin(os.clock() * 5) * 0.8
+---------------- window ----------------
+local gui = make("ScreenGui", { Name = "GunColoringMenu", ResetOnSpawn = false }, playerGui)
+local main = make("Frame", { Size = UDim2.fromOffset(560, 362), Position = UDim2.fromScale(0.5, 0.5),
+	AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = WHITE, Active = true, ClipsDescendants = true }, gui)
+local function round(o, r) make("UICorner", { CornerRadius = UDim.new(0, r or 10) }, o) end
+round(main, 22)
+local function fade(a, b, c)
+	return ColorSequence.new({ ColorSequenceKeypoint.new(0, a), ColorSequenceKeypoint.new(0.6, b),
+		ColorSequenceKeypoint.new(1, c) })
+end
+-- black to purple to soft white
+make("UIGradient", { Rotation = 70, Color = fade(rgb(5,4,9), rgb(58,30,110), rgb(190,175,225)) }, main)
+local stroke = make("UIStroke", { Color = WHITE, Thickness = 2.5 }, main)
+local edge = make("UIGradient", { Color = fade(WHITE, PURPLE, rgb(15,10,25)) }, stroke)
+local screen = workspace.CurrentCamera.ViewportSize
+make("UIScale", { Scale = math.min(1, screen.X / 590, screen.Y / 420) }, main)
+
+local snow = {}
+for i = 1, 80 do
+	local s = math.random(2, 4)
+	local f = make("Frame", { Size = UDim2.fromOffset(s, s), BackgroundColor3 = WHITE, BorderSizePixel = 0,
+		BackgroundTransparency = math.random(30, 70) / 100, ZIndex = 0 }, main)
+	round(f, 4)
+	snow[i] = { f = f, x = math.random(0, 560), y = math.random(0, 362), speed = s * 9 }
+end
+
+local function ui(class, x, y, w, h, props, parent)
+	props.Position, props.Size = UDim2.fromOffset(x, y), UDim2.fromOffset(w, h)
+	props.BorderSizePixel = 0
+	local o = make(class, props, parent or main)
+	round(o)
+	return o
+end
+local function textProps(text, color)
+	return { Text = text, BackgroundColor3 = color or PANEL, TextColor3 = WHITE, Font = Enum.Font.GothamBold, TextSize = 13 }
+end
+local function button(text, x, y, w, h, fn, color)
+	local b = ui("TextButton", x, y, w, h, textProps(text, color))
+	b.Activated:Connect(fn)
+	return b
+end
+local function box(hint, x, y, w, h)
+	local p = textProps("")
+	p.PlaceholderText, p.ClearTextOnFocus = hint, false
+	return ui("TextBox", x, y, w, h, p)
+end
+
+local p = textProps("gun studio")
+p.BackgroundTransparency, p.TextSize, p.TextXAlignment = 1, 20, Enum.TextXAlignment.Left
+local title = ui("TextLabel", 16, 8, 150, 26, p)
+make("UIGradient", { Color = fade(WHITE, rgb(205,180,255), PURPLE) }, title)
+title.Active = true
+p = textProps("by 9_a38k | insp. i_.i_.i_.i_.")
+p.BackgroundTransparency, p.TextSize, p.TextXAlignment, p.TextTransparency = 1, 11, Enum.TextXAlignment.Left, 0.4
+ui("TextLabel", 16, 32, 164, 14, p).TextSize = 9
+
+local refresh
+local tabButtons = {}
+for i, t in ipairs(tabs) do
+	tabButtons[t] = button(t, 180 + (i-1) * 74, 12, 68, 28, function() tab = t; refresh() end)
+end
+button("X", 516, 12, 30, 28, function() gui:Destroy() end)
+
+---------------- preview ----------------
+local view = ui("ViewportFrame", 14, 52, 300, 218, { BackgroundColor3 = rgb(27,25,38),
+	BackgroundTransparency = 0.25, Ambient = rgb(170,170,170), LightColor = WHITE })
+local cam = make("Camera", { FieldOfView = 40 }, view)
+view.CurrentCamera = cam
+local model, shown, center, dist = nil, nil, Vector3.zero, 6
+
+local function rebuild(item)
+	if model then untint(model); model:Destroy() end
+	model, shown = make("Model", {}, nil), item
+	if item then
+		untint(item) -- copy the original look, the loop repaints it
+		local list = item:GetDescendants()
+		table.insert(list, item)
+		for _, part in ipairs(list) do
+			if not part:IsA("BasePart") then continue end
+			local was = part.Archivable
+			part.Archivable = true
+			local c = part:Clone()
+			part.Archivable = was
+			for _, d in ipairs(c:GetDescendants()) do
+				if d:IsA("BasePart") or d:IsA("JointInstance") or d:IsA("LuaSourceContainer") then d:Destroy() end
+			end
+			c.Anchored, c.Parent = true, model
+		end
+		if #model:GetChildren() > 0 then
+			local cf, size = model:GetBoundingBox()
+			center, dist = cf.Position, size.Magnitude * 1.25
+		end
+	end
+	model.Parent = view
+end
+
+---------------- color wheel ----------------
+local wheel = ui("TextButton", 332, 52, 160, 160, { Text = "", BackgroundTransparency = 1, AutoButtonColor = false })
+for x = 0, 31 do
+	for y = 0, 31 do
+		local dx, dy = (x + 0.5) / 16 - 1, (y + 0.5) / 16 - 1
+		local d = math.sqrt(dx*dx + dy*dy)
+		if d <= 1 then
+			make("Frame", { Size = UDim2.fromOffset(6, 6), Position = UDim2.fromOffset(x * 5, y * 5), BorderSizePixel = 0,
+				BackgroundColor3 = Color3.fromHSV((math.atan2(dy, dx) / (2 * math.pi)) % 1, d, 1) }, wheel)
+		end
+	end
+end
+local marker = ui("Frame", 0, 0, 14, 14, { AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1, ZIndex = 3 }, wheel)
+make("UIStroke", { Color = WHITE, Thickness = 3 }, marker)
+
+local slider = ui("TextButton", 510, 52, 20, 160, { Text = "", BackgroundColor3 = WHITE, AutoButtonColor = false })
+make("UIGradient", { Rotation = 90, Color = ColorSequence.new(WHITE, rgb(0,0,0)) }, slider)
+local knob = ui("Frame", -3, 0, 26, 6, { BackgroundColor3 = PURPLE }, slider)
+
+local function useHSV()
+	settings[tab].color = Color3.fromHSV(hue, sat, val)
+	refresh()
+end
+local dragging, moveStart, startPos
+local function pickAt(pos)
+	if dragging == wheel then
+		local d = (pos - wheel.AbsolutePosition) / wheel.AbsoluteSize * 2 - Vector2.one
+		hue, sat = (math.atan2(d.Y, d.X) / (2 * math.pi)) % 1, math.min(d.Magnitude, 1)
+	else
+		val = 1 - math.clamp((pos.Y - slider.AbsolutePosition.Y) / slider.AbsoluteSize.Y, 0, 1)
+	end
+	useHSV()
+end
+local function pressed(input)
+	return input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1
+end
+for _, control in ipairs({ wheel, slider }) do
+	control.InputBegan:Connect(function(input)
+		if pressed(input) then dragging = control; pickAt(Vector2.new(input.Position.X, input.Position.Y)) end
+	end)
+end
+title.InputBegan:Connect(function(input)
+	if pressed(input) then dragging, moveStart, startPos = title, input.Position, main.Position end
+end)
+local moveConn = UIS.InputChanged:Connect(function(input)
+	if not dragging or not (input.UserInputType == Enum.UserInputType.Touch
+		or input.UserInputType == Enum.UserInputType.MouseMovement) then return end
+	if dragging == title then
+		local d = input.Position - moveStart
+		main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+	else
+		pickAt(Vector2.new(input.Position.X, input.Position.Y))
+	end
+end)
+local endConn = UIS.InputEnded:Connect(function(input)
+	if pressed(input) then dragging = nil end
 end)
 
-local last = 0
-local loop = RunService.Heartbeat:Connect(function()
+---------------- controls ----------------
+local hex = box("#hex", 332, 222, 104, 28)
+hex.FocusLost:Connect(function()
+	local h = hex.Text:match("^#?(%x%x%x%x%x%x)$")
+	if h then hue, sat, val = Color3.fromHex(h):ToHSV(); useHSV() else refresh() end
+end)
+local pic = box("Picture ID", 442, 222, 104, 28)
+pic.FocusLost:Connect(function()
+	local id = pic.Text:match("%d+")
+	settings[tab].picture = id and ("rbxthumb://type=Asset&id=" .. id .. "&w=420&h=420") or nil
+	refresh()
+end)
+button("Rainbow", 332, 258, 214, 28, function() settings[tab].color = "rainbow"; refresh() end)
+
+local finishes = {}
+for i, name in ipairs({ "Smooth", "Glass", "Glow", "Icy" }) do
+	finishes[i] = button(name, 14 + (i-1) * 76, 280, 70, 32, function() settings[tab].look = i; refresh() end)
+end
+local beams = { "Smooth", "Thick", "Thin" }
+local beamButton
+beamButton = button("Beam: Smooth", 332, 292, 214, 28, function()
+	beam = beam % #beams + 1
+	beamButton.Text = "Beam: " .. beams[beam]
+end)
+button("Reset", 14, 320, 298, 30, function()
+	settings[tab] = { look = 1 }
+	for _, item in ipairs(itemsFor(tab)) do untint(item) end
+	shown = nil
+	refresh()
+end)
+local goldButton = button("Held item = Gold bomb", 332, 326, 214, 24, function()
+	local t = player.Character and player.Character:FindFirstChildOfClass("Tool")
+	if t then goldItems[idOf(t)] = true end
+end, rgb(150,110,30))
+
+refresh = function()
+	local s = settings[tab]
+	for t, b in pairs(tabButtons) do b.BackgroundColor3 = t == tab and PURPLE or PANEL end
+	for i, b in ipairs(finishes) do b.BackgroundColor3 = i == s.look and PURPLE or PANEL end
+	if typeof(s.color) == "Color3" then hue, sat, val = s.color:ToHSV() end
+	local a = hue * 2 * math.pi
+	marker.Position = UDim2.fromScale(0.5 + math.cos(a) * sat / 2, 0.5 + math.sin(a) * sat / 2)
+	knob.Position = UDim2.new(0, -3, 1 - val, -3)
+	hex.Text = typeof(s.color) == "Color3" and ("#" .. s.color:ToHex()) or ""
+	pic.Text = s.picture and s.picture:match("id=(%d+)") or ""
+	beamButton.Visible, goldButton.Visible = tab == "Gun", tab == "Gold"
+end
+refresh()
+
+---------------- welcome screen ----------------
+do
+	local hidden = {}
+	for _, child in ipairs(main:GetChildren()) do
+		if child:IsA("GuiObject") and child.ZIndex ~= 0 then -- keep the snow showing
+			hidden[child] = true
+			child.Visible = false
+		end
+	end
+	local welcome = make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 }, main)
+	local function line(text, y, size, color)
+		local l = ui("TextLabel", 0, y, 560, size + 8, textProps(text), welcome)
+		l.BackgroundTransparency, l.TextSize, l.TextColor3 = 1, size, color
+		return l
+	end
+	line("welcome", 88, 18, rgb(190,170,230))
+	line(player.DisplayName, 116, 34, WHITE)
+	line("to gun studio <3", 164, 16, rgb(190,170,230))
+	line("by 9_a38k | inspired by i_.i_.i_.i_.", 326, 11, rgb(40,25,70))
+	local enter = ui("TextButton", 210, 218, 140, 40, textProps("Enter", PURPLE), welcome)
+	local pop = make("UIScale", {}, enter)
+	local TweenService = game:GetService("TweenService")
+	TweenService:Create(pop, TweenInfo.new(0.8, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
+		{ Scale = 1.08 }):Play()
+	enter.Activated:Connect(function()
+		welcome:Destroy()
+		for child in pairs(hidden) do child.Visible = true end
+		refresh()
+		local zoom = main:FindFirstChildOfClass("UIScale")
+		local full = zoom.Scale
+		zoom.Scale = full * 0.85
+		TweenService:Create(zoom, TweenInfo.new(0.4, Enum.EasingStyle.Back), { Scale = full }):Play()
+	end)
+end
+
+---------------- loops ----------------
+local function paintWith(item, s)
+	local color = colorOf(s)
+	if not color and not s.picture then return end
+	look, picture = s.look, s.picture
+	paintAll(item, color or WHITE)
+end
+
+local heldKind, heldAt, thrown, last = "Bomb", 0, {}, 0
+local loop = RunService.Heartbeat:Connect(function(dt)
+	for _, f in ipairs(snow) do
+		f.y = (f.y + f.speed * dt) % 362
+		f.f.Position = UDim2.fromOffset(f.x + math.sin(os.clock() + f.speed) * 8, f.y)
+	end
+	cam.CFrame = CFrame.new(center + CFrame.Angles(0, os.clock() * 0.8, 0):VectorToWorldSpace(
+		Vector3.new(0, dist * 0.25, dist)), center)
 	if os.clock() - last < 0.05 then return end
 	last = os.clock()
-
-	if isRainbow then
-		selectedColor = Color3.fromHSV((os.clock() * 0.25) % 1, 0.85, 1)
-		stroke.Color = selectedColor
+	local current = itemsFor(tab)[1]
+	if current ~= shown then rebuild(current) end
+	for _, t in ipairs(tabs) do
+		for _, item in ipairs(itemsFor(t)) do
+			paintWith(item, settings[t])
+			if (t == "Bomb" or t == "Gold") and item.Parent == player.Character then heldKind, heldAt = t, os.clock() end
+		end
 	end
-	if not selectedColor and not picture then return end
-
-	local guns = getGuns()
-	status.Text = #guns > 0 and "Weapon color on" or "Weapon not found"
-	for _, gun in ipairs(guns) do paintAll(gun, selectedColor or Color3.new(1, 1, 1)) end
+	if model then paintWith(model, settings[tab]) end
+	for obj, kind in pairs(thrown) do
+		if obj.Parent then paintWith(obj, settings[kind]) else thrown[obj] = nil end
+	end
+	edge.Rotation = (os.clock() * 60) % 360
 end)
 
--- color your shot trail
-local shotConn = workspace.DescendantAdded:Connect(function(obj)
-	if (not selectedColor and beamType == 1) or not obj:IsA("Beam") or obj.Name ~= "CustomBeam" then return end
+-- thrown bombs and your own shot beams
+local worldConn = workspace.DescendantAdded:Connect(function(obj)
+	local kind, recent = heldKind, os.clock() - heldAt < 2
 	task.defer(function()
 		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-		if not root then return end
-		-- only shots that start or end next to you
-		local mine = false
-		for _, a in pairs({ obj.Attachment0, obj.Attachment1 }) do
-			if (a.WorldPosition - root.Position).Magnitude < 12 then mine = true end
-		end
-		if not mine then return end
-		-- follow the game's own width changes so the beam still fades
-		local base0, base1, set0, set1 = obj.Width0, obj.Width1, nil, nil
-		while obj.Parent and gui.Parent do
-			if selectedColor then obj.Color = ColorSequence.new(selectedColor) end
-			local kind = beamNames[beamType]
-			local size = (kind == "Thick" and 2.5) or (kind == "Thin" and 0.4) or (kind == "Glow" and 1.5) or 1
-			if size ~= 1 then
-				if obj.Width0 ~= set0 then base0 = obj.Width0 end
-				if obj.Width1 ~= set1 then base1 = obj.Width1 end
-				obj.Width0, obj.Width1 = base0 * size, base1 * size
-				set0, set1 = obj.Width0, obj.Width1
+		if not root or not obj.Parent then return end
+		if recent and (obj:IsA("BasePart") or obj:IsA("Model")) and string.find(string.lower(obj.Name), "bomb") then
+			if not obj:FindFirstAncestorOfClass("Tool") and (obj:GetPivot().Position - root.Position).Magnitude < 20 then
+				thrown[obj] = kind
 			end
-			if kind == "Glow" then
-				obj.LightEmission, obj.LightInfluence = 1, 0
+		elseif obj:IsA("Beam") and obj.Name == "CustomBeam" then
+			local mine = false
+			for _, a in pairs({ obj.Attachment0, obj.Attachment1 }) do
+				if (a.WorldPosition - root.Position).Magnitude < 12 then mine = true end
 			end
-			RunService.RenderStepped:Wait()
+			if not mine then return end
+			local size = beam == 2 and 2.5 or beam == 3 and 0.4 or 1
+			obj.Width0, obj.Width1 = obj.Width0 * size, obj.Width1 * size
+			local color = colorOf(settings.Gun)
+			if color then obj.Color = ColorSequence.new(color) end
 		end
 	end)
-end)
-
-local dragInput, dragStart, startPos
-title.InputBegan:Connect(function(input)
-	if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
-		dragInput, dragStart, startPos = input, input.Position, main.Position
-	end
-end)
-local moveConn = UserInputService.InputChanged:Connect(function(input)
-	if dragInput and (input == dragInput or input.UserInputType == Enum.UserInputType.MouseMovement) then
-		local d = input.Position - dragStart
-		main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
-	end
-end)
-local endConn = UserInputService.InputEnded:Connect(function(input)
-	if input == dragInput then dragInput = nil end
-end)
-
-local minimized = false
-minBtn.Activated:Connect(function()
-	minimized = not minimized
-	minBtn.Text = minimized and "+" or "-"
-	if not minimized then content.Visible = true end
-
-	local style = minimized and Enum.EasingStyle.Quart or Enum.EasingStyle.Back
-	local anim = TweenService:Create(main, TweenInfo.new(0.3, style, Enum.EasingDirection.Out), {
-		Size = UDim2.new(0, 500, 0, minimized and 34 or 204),
-	})
-	anim.Completed:Connect(function(state)
-		if minimized and state == Enum.PlaybackState.Completed then content.Visible = false end
-	end)
-	anim:Play()
-end)
-local closing = false
-closeBtn.Activated:Connect(function()
-	if closing then return end
-	closing = true
-	-- shrink away, then remove the menu
-	local anim = TweenService:Create(mainScale, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.In), { Scale = 0 })
-	anim.Completed:Connect(function() gui:Destroy() end)
-	anim:Play()
-end)
-
----------------- bomb menu ----------------
-local bombMenu = make("Frame", { Size = UDim2.fromOffset(258, 200), Position = UDim2.fromScale(0.5, 0.6),
-	AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = rgb(24, 20, 40), Active = true,
-	Draggable = true, Visible = false }, gui)
-round(bombMenu, 16)
-make("UIStroke", { Color = rgb(255, 190, 60), Thickness = 2 }, bombMenu)
-local bombScale = make("UIScale", { Scale = 0 }, bombMenu)
-label("BOMB COLORS", UDim2.fromOffset(200, 30), UDim2.fromOffset(8, 0), 14, bombMenu)
-
-local bombColors = {} -- "regular" / "gold" -> Color3 or "rainbow"
-local editing = "regular"
-local regularTab = button("Regular bomb", UDim2.fromOffset(117, 26), UDim2.fromOffset(8, 32), rgb(130, 90, 230), bombMenu)
-local goldTab = button("Gold bomb", UDim2.fromOffset(117, 26), UDim2.fromOffset(133, 32), PANEL, bombMenu)
-local function choose(which)
-	editing = which
-	regularTab.BackgroundColor3 = which == "regular" and rgb(130, 90, 230) or PANEL
-	goldTab.BackgroundColor3 = which == "gold" and rgb(200, 145, 30) or PANEL
-end
-regularTab.Activated:Connect(function() choose("regular") end)
-goldTab.Activated:Connect(function() choose("gold") end)
-
-for i = 0, 19 do
-	local color = i < 10 and Color3.fromHSV(i / 10, 0.9, 1) or Color3.fromHSV(0, 0, 1 - (i - 10) / 9)
-	local tile = button("", UDim2.fromOffset(21, 21),
-		UDim2.fromOffset(6 + (i % 10) * 25, 64 + math.floor(i / 10) * 25), color, bombMenu, 11)
-	tile.Activated:Connect(function() bombColors[editing] = color end)
-end
-button("Rainbow", UDim2.fromOffset(117, 26), UDim2.fromOffset(8, 116), rgb(255, 80, 160), bombMenu).Activated:Connect(function()
-	bombColors[editing] = "rainbow"
-end)
-button("Reset", UDim2.fromOffset(117, 26), UDim2.fromOffset(133, 116), PANEL, bombMenu).Activated:Connect(function()
-	bombColors[editing] = nil
-end)
-local bombStatus = label("", UDim2.fromOffset(258, 18), UDim2.fromOffset(0, 178), 11, bombMenu)
-
--- hold your gold bomb and press this if it isn't detected by itself
-local goldItems = {}
-local function idOf(tool) return tool.Name .. "|" .. tool.TextureId end
-button("Held item = Gold bomb", UDim2.fromOffset(242, 26), UDim2.fromOffset(8, 148), PANEL, bombMenu).Activated:Connect(function()
-	local tool = player.Character and player.Character:FindFirstChildOfClass("Tool")
-	if tool then
-		goldItems[idOf(tool)] = true
-		choose("gold")
-	end
-end)
-
-local heldKind, heldAt, heldMeshes = "regular", 0, {}
-local function currentColor(kind)
-	local color = bombColors[kind]
-	if color == "rainbow" then return Color3.fromHSV((os.clock() * 0.25) % 1, 0.85, 1) end
-	return color
-end
-
-local function meshOf(obj)
-	if obj:IsA("MeshPart") or obj:IsA("SpecialMesh") then return obj.MeshId end
-end
-
--- keep the color on the bomb after you throw it
-local thrown = {}
-local throwConn = workspace.DescendantAdded:Connect(function(obj)
-	if os.clock() - heldAt > 2 then return end
-	local kind = heldKind
-	task.defer(function()
-		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-		if not root or not obj.Parent or obj:FindFirstAncestorOfClass("Tool") then return end
-		local model = obj:FindFirstAncestorOfClass("Model")
-		if model and Players:GetPlayerFromCharacter(model) then return end
-		local mesh = meshOf(obj)
-		local named = (obj:IsA("BasePart") or obj:IsA("Model")) and string.find(string.lower(obj.Name), "bomb")
-		if not named and not (mesh and mesh ~= "" and heldMeshes[mesh]) then return end
-		local target = obj:IsA("SpecialMesh") and obj.Parent or obj
-		local where = target:IsA("Model") and target:GetPivot().Position or target:IsA("BasePart") and target.Position
-		if not where or (where - root.Position).Magnitude > 20 then return end
-		thrown[target] = { kind = kind }
-	end)
-end)
-
-local bombConn = RunService.Heartbeat:Connect(function()
-	local seen = {}
-	for _, container in pairs({ player.Character, player:FindFirstChild("Backpack") }) do
-		for _, tool in ipairs(container:GetChildren()) do
-			local name = string.lower(tool.Name)
-			if tool:IsA("Tool") and (goldItems[idOf(tool)] or string.find(name, "bomb")) then
-				local kind = (goldItems[idOf(tool)] or string.find(name, "gold")) and "gold" or "regular"
-				if container == player.Character then
-					heldKind, heldAt = kind, os.clock()
-					for _, obj in ipairs(tool:GetDescendants()) do
-						local mesh = meshOf(obj)
-						if mesh then heldMeshes[mesh] = true end
-					end
-				end
-				seen[kind] = true
-				local color = bombColors[kind]
-				if color == "rainbow" then color = Color3.fromHSV((os.clock() * 0.25) % 1, 0.85, 1) end
-				if color then tintKeep(tool, color) else untint(tool) end
-			end
-		end
-	end
-	for target, info in pairs(thrown) do
-		local color = currentColor(info.kind)
-		if not target.Parent or not color then
-			untint(target)
-			thrown[target] = nil
-		else
-			tintKeep(target, color)
-		end
-	end
-	bombStatus.Text = seen[editing] and "Bomb found" or "Bomb not found"
-end)
-
-local bombOpen = false
-button("BOMBS", UDim2.fromOffset(70, 24), UDim2.new(1, -140, 0, 4), rgb(200, 145, 30), main).Activated:Connect(function()
-	bombOpen = not bombOpen
-	if bombOpen then bombMenu.Visible = true end
-	local anim = TweenService:Create(bombScale, TweenInfo.new(0.3, Enum.EasingStyle.Back,
-		bombOpen and Enum.EasingDirection.Out or Enum.EasingDirection.In), { Scale = bombOpen and mainScale.Scale or 0 })
-	anim.Completed:Connect(function() bombMenu.Visible = bombOpen end)
-	anim:Play()
 end)
 
 gui.Destroying:Connect(function()
 	loop:Disconnect()
+	worldConn:Disconnect()
 	moveConn:Disconnect()
 	endConn:Disconnect()
-	shotConn:Disconnect()
-	rainbowConn:Disconnect()
-	dotConn:Disconnect()
-	bombConn:Disconnect()
-	throwConn:Disconnect()
 	untint()
 end)
