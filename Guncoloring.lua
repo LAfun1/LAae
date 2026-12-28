@@ -2,6 +2,11 @@
 -- Inspired by i_.i_.i_.i_. on Discord
 -- PC: press ' to open or close. Phone/iPad: tap the round button.
 
+-- OPEN BUTTON SETTINGS
+local ICON_URL = "https://i.pinimg.com/736x/45/6b/8f/456b8f7de632ac3cc01c2a05cb72d5f0.jpg" -- picture
+local ICON_EMOJI = "🎨" -- shown if the picture can't load
+local ICON_SIZE = 42
+
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UIS = game:GetService("UserInputService")
@@ -532,16 +537,18 @@ end)
 local function pressed(i)
 	return i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseButton1
 end
-local pill = ui("TextButton", gui, 0, 0, 60, 60, { Text = "🎨", TextSize = 28, BackgroundColor3 = WHITE, ZIndex = 20 }, 30)
+local pill = ui("TextButton", gui, 0, 0, ICON_SIZE, ICON_SIZE, { Text = ICON_EMOJI, TextSize = ICON_SIZE * 0.5,
+	BackgroundColor3 = WHITE, ZIndex = 20 }, ICON_SIZE / 2)
 pill.Position = UDim2.new(0, 14, 0.45, 0)
 make("UIStroke", { Color = ACCENT, Thickness = 3, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, pill)
 task.spawn(function()
 	local ok, asset = pcall(function()
-		writefile("gunstudio_icon.jpg", game:HttpGet("https://raw.githubusercontent.com/LAfun1/LAae/refs/heads/main/icon.jpg"))
+		writefile("gunstudio_icon.jpg", game:HttpGet(ICON_URL))
 		return (getcustomasset or getsynasset)("gunstudio_icon.jpg")
 	end)
 	if ok and pill.Parent then
-		ui("ImageLabel", pill, 0, 0, 60, 60, { Image = asset, BackgroundTransparency = 1, ScaleType = Enum.ScaleType.Crop }, 30)
+		ui("ImageLabel", pill, 0, 0, ICON_SIZE, ICON_SIZE, { Image = asset, BackgroundTransparency = 1,
+			ScaleType = Enum.ScaleType.Crop }, ICON_SIZE / 2)
 		pill.Text = ""
 	end
 end)
