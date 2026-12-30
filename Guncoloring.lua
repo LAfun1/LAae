@@ -162,12 +162,6 @@ for _, t in ipairs(tabs) do settings[t] = { look = 1 } end
 local tab, goldItems, beam, shootId = "Gun", {}, 1, nil
 local BEAMS = { { "Normal", 1 }, { "Thick", 2.5 }, { "Thin", 0.4 } }
 
--- add more here: { "Name", "id" }
-local PICTURES = { { "Galaxy", "3131549391" }, { "Galaxy Hair", "275625339" },
-	{ "Sakura", "1367427819" }, { "Cat Gun", "5205790826" } }
-local SOUNDS = { { "Sci-fi Laser", "4489709429" }, { "Laser Gun", "6440571654" }, { "Laser SFX", "6167219547" },
-	{ "Laser Shot", "6603571443" }, { "Laser Beam", "4571098531" }, { "Sniper", "8974751426" } }
-
 local SPEEDS = { { "Slow", 0.08 }, { "Normal", 0.25 }, { "Fast", 0.8 } }
 local speed = 2
 local function colorOf(s)
@@ -346,24 +340,14 @@ local goldButton = button(skins, "Held item = Gold bomb", 14, 260, 200, 28, func
 	if t then goldItems[idOf(t)] = true end
 end, rgb(120,92,20))
 
-label(skins, "Picture skins", 410, 0, 156, 16)
-local picList = scroller(skins, 410, 20, 156, 140)
-for _, p in ipairs(PICTURES) do
-	local b = button(picList, "      " .. p[1], 0, 0, 148, 34, function()
-		settings[tab].picture, settings[tab].look = thumb(p[2]), 1
-		refresh()
-	end)
-	ui("ImageLabel", b, 4, 3, 28, 28, { Image = thumb(p[2]), BackgroundTransparency = 1 })
-end
-label(skins, "Shot sounds (tap to hear)", 410, 168, 156, 16)
-local soundList = scroller(skins, 410, 188, 156, 158)
 local function playId(id)
 	local s = make("Sound", { SoundId = "rbxassetid://" .. id, Volume = 1 }, game:GetService("SoundService"))
 	s:Play()
 	game:GetService("Debris"):AddItem(s, 8)
 end
-for _, snd in ipairs(SOUNDS) do
-	button(soundList, snd[1], 0, 0, 148, 28, function() shootId = snd[2]; playId(shootId); refresh() end)
+-- center the controls now that the preset lists are gone
+for _, child in ipairs(skins:GetChildren()) do
+	if child:IsA("GuiObject") then child.Position += UDim2.fromOffset(84, 0) end
 end
 
 ---------------- admin page ----------------
