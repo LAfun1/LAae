@@ -5,7 +5,7 @@
 -- OPEN BUTTON SETTINGS
 local ICON_URL = "https://i.pinimg.com/736x/45/6b/8f/456b8f7de632ac3cc01c2a05cb72d5f0.jpg" -- picture
 local ICON_EMOJI = "🎨" -- shown if the picture can't load
-local ICON_SIZE = 42
+local ICON_SIZE = 46
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -263,7 +263,7 @@ local admin = ui("CanvasGroup", main, 0, 50, 580, 350, { BackgroundTransparency 
 local refresh, showPage
 local tabButtons = {}
 for i, t in ipairs({ "Gun", "Knife", "Bomb", "Gold", "Admin" }) do
-	tabButtons[t] = button(main, t, 150 + (i-1) * 72, 12, 66, 28, function() showPage(t) end)
+	tabButtons[t] = button(main, t, 140 + (i-1) * 68, 12, 62, 28, function() showPage(t) end)
 end
 
 local view = ui("ViewportFrame", skins, 14, 0, 200, 150, { BackgroundColor3 = rgb(18,18,22),
@@ -459,6 +459,7 @@ for i = 0, 6 do keys[i + 1] = ColorSequenceKeypoint.new(i / 6, Color3.fromHSV((i
 local haloColors = make("UIGradient", { Color = ColorSequence.new(keys) }, halo)
 
 local current, isOpen = welcome, false
+local pillColors
 local function burst(open)
 	haloScale.Scale, halo.BackgroundTransparency, halo.Position = 0, 0, current.Position
 	tween(haloScale, 0.6, { Scale = full })
@@ -495,7 +496,13 @@ local enter = button(welcome, "Enter", 220, 236, 140, 40, function()
 	end)
 end, ACCENT)
 enter.TextColor3 = WHITE
-button(main, "-", 538, 12, 28, 28, function() setOpen(false) end, rgb(150,40,62))
+local mini = button(main, "", 486, 10, 32, 32, function() setOpen(false) end, WHITE)
+mini:FindFirstChildOfClass("UICorner").CornerRadius = UDim.new(1, 0)
+make("UIGradient", { Rotation = 45, Color = ColorSequence.new(rgb(255,90,170), rgb(110,90,255)) }, mini)
+local bar = ui("Frame", mini, 0, 0, 14, 3, { BackgroundColor3 = WHITE }, 2)
+bar.AnchorPoint, bar.Position = Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.5)
+mini.MouseEnter:Connect(function() tween(bar, 0.25, { Rotation = 180, Size = UDim2.fromOffset(18, 3) }) end)
+mini.MouseLeave:Connect(function() tween(bar, 0.25, { Rotation = 0, Size = UDim2.fromOffset(14, 3) }) end)
 
 ---------------- shift lock ----------------
 local locked, style = false, 1
@@ -565,9 +572,13 @@ local function pressed(i)
 	return i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseButton1
 end
 local pill = ui("TextButton", gui, 0, 0, ICON_SIZE, ICON_SIZE, { Text = ICON_EMOJI, TextSize = ICON_SIZE * 0.5,
-	BackgroundColor3 = SOFT, ZIndex = 20 }, ICON_SIZE / 2)
+	BackgroundColor3 = SOFT, ZIndex = 20 }, 13)
 pill.Position = UDim2.new(0, 14, 0.45, 0)
-make("UIStroke", { Color = ACCENT, Thickness = 3, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, pill)
+local pillStroke = make("UIStroke", { Color = WHITE, Thickness = 3, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, pill)
+pillColors = make("UIGradient", { Color = haloColors.Color }, pillStroke)
+local pillScale = pill:FindFirstChildOfClass("UIScale") or make("UIScale", {}, pill)
+pill.MouseEnter:Connect(function() tween(pillScale, 0.3, { Scale = 1.15 }, Enum.EasingStyle.Back); tween(pill, 0.3, { Rotation = 8 }) end)
+pill.MouseLeave:Connect(function() tween(pillScale, 0.25, { Scale = 1 }); tween(pill, 0.25, { Rotation = 0 }) end)
 task.spawn(function()
 	local ok, asset = pcall(function()
 		writefile("gunstudio_icon.jpg", game:HttpGet(ICON_URL))
@@ -575,7 +586,7 @@ task.spawn(function()
 	end)
 	if ok and pill.Parent then
 		ui("ImageLabel", pill, 0, 0, ICON_SIZE, ICON_SIZE, { Image = asset, BackgroundTransparency = 1,
-			ScaleType = Enum.ScaleType.Crop }, ICON_SIZE / 2)
+			ScaleType = Enum.ScaleType.Crop }, 13)
 		pill.Text = ""
 	end
 end)
@@ -638,6 +649,7 @@ table.insert(connections, RunService.Heartbeat:Connect(function(dt)
 	halo:FindFirstChildOfClass("UICorner").CornerRadius = UDim.new(0, radius + 9)
 	halo.Position = current.Position
 	haloColors.Rotation = (os.clock() * 60) % 360
+	if pillColors then pillColors.Rotation = (os.clock() * 120) % 360 end
 	cam.CFrame = CFrame.new(center + CFrame.Angles(0, os.clock() * 0.8, 0):VectorToWorldSpace(
 		Vector3.new(0, dist * 0.25, dist)), center)
 	ray.BackgroundColor3 = colorOf(settings.Gun) or ACCENT
