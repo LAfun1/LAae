@@ -14,13 +14,13 @@ local Tween = game:GetService("TweenService")
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
-for _, name in ipairs({ "GunColoringMenu", "GunStudioSnow" }) do
+for _, name in ipairs({ "GunColoringMenu", "GunStudioSnow", "GunStudioCursor" }) do
 	local old = playerGui:FindFirstChild(name)
 	if old then old:Destroy() end
 end
 
 local rgb = Color3.fromRGB
-local WHITE, INK, SOFT, ACCENT = rgb(255,255,255), rgb(52,40,72), rgb(243,240,250), rgb(150,105,240)
+local WHITE, INK, SOFT, ACCENT = rgb(255,255,255), rgb(235,232,245), rgb(30,30,36), rgb(150,105,240)
 local looks = { "Smooth", "Glass", "Neon", "ForceField" }
 local look, picture = 1, nil
 
@@ -160,7 +160,6 @@ local tabs = { "Gun", "Knife", "Bomb", "Gold" }
 local settings = {}
 for _, t in ipairs(tabs) do settings[t] = { look = 1 } end
 local tab, goldItems, beam, shootId = "Gun", {}, 1, nil
-local hue, sat, val = 0.73, 0.6, 1
 local BEAMS = { { "Normal", 1 }, { "Thick", 2.5 }, { "Thin", 0.4 } }
 
 -- add more here: { "Name", "id" }
@@ -169,8 +168,10 @@ local PICTURES = { { "Galaxy", "3131549391" }, { "Galaxy Hair", "275625339" },
 local SOUNDS = { { "Sci-fi Laser", "4489709429" }, { "Laser Gun", "6440571654" }, { "Laser SFX", "6167219547" },
 	{ "Laser Shot", "6603571443" }, { "Laser Beam", "4571098531" }, { "Sniper", "8974751426" } }
 
+local SPEEDS = { { "Slow", 0.08 }, { "Normal", 0.25 }, { "Fast", 0.8 } }
+local speed = 2
 local function colorOf(s)
-	if s.color == "rainbow" then return Color3.fromHSV((os.clock() * 0.25) % 1, 0.85, 1) end
+	if s.color == "rainbow" then return Color3.fromHSV((os.clock() * SPEEDS[speed][2]) % 1, 0.85, 1) end
 	return s.color
 end
 local function thumb(id) return "rbxthumb://type=Asset&id=" .. id .. "&w=420&h=420" end
@@ -201,8 +202,6 @@ end
 ---------------- ui helpers ----------------
 local gui = make("ScreenGui", { Name = "GunColoringMenu", ResetOnSpawn = false, DisplayOrder = 10,
 	ZIndexBehavior = Enum.ZIndexBehavior.Sibling }, playerGui)
-local backGui = make("ScreenGui", { Name = "GunStudioSnow", ResetOnSpawn = false, DisplayOrder = 9,
-	IgnoreGuiInset = true }, playerGui)
 local function tween(o, t, goal, style)
 	local a = Tween:Create(o, TweenInfo.new(t, style or Enum.EasingStyle.Quint), goal)
 	a:Play()
@@ -246,12 +245,13 @@ end
 
 ---------------- panel ----------------
 local screen = workspace.CurrentCamera.ViewportSize
-local full = math.min(1, screen.X / 600, screen.Y / 440)
+local full = math.min(1, screen.X / 600, screen.Y / 470)
 local function group(name)
-	local g = ui("CanvasGroup", gui, 0, 0, 580, 400, { Name = name, BackgroundColor3 = WHITE, Visible = false,
-		GroupTransparency = 1, Active = true }, 22)
+	local g = ui("CanvasGroup", gui, 0, 0, 580, 430, { Name = name, BackgroundColor3 = rgb(8,8,10), Visible = false,
+		GroupTransparency = 1, Active = true }, 75)
+	g.ZIndex = 2
 	g.AnchorPoint, g.Position = Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.5)
-	make("UIStroke", { Color = rgb(215,200,250), Thickness = 2 }, g)
+	make("UIStroke", { Color = rgb(70,60,100), Thickness = 2 }, g)
 	return g, make("UIScale", { Scale = full }, g)
 end
 local main, mainScale = group("Main")
@@ -266,7 +266,7 @@ for i, t in ipairs({ "Gun", "Knife", "Bomb", "Gold", "Admin" }) do
 	tabButtons[t] = button(main, t, 150 + (i-1) * 72, 12, 66, 28, function() showPage(t) end)
 end
 
-local view = ui("ViewportFrame", skins, 14, 0, 200, 150, { BackgroundColor3 = rgb(232,227,245),
+local view = ui("ViewportFrame", skins, 14, 0, 200, 150, { BackgroundColor3 = rgb(18,18,22),
 	Ambient = rgb(170,170,170), LightColor = WHITE })
 local cam = make("Camera", { FieldOfView = 40 }, view)
 view.CurrentCamera = cam
@@ -297,27 +297,24 @@ local function rebuild(item)
 	model.Parent = view
 end
 
----------------- color wheel ----------------
-local wheel = ui("TextButton", skins, 228, 0, 150, 150, { Text = "", BackgroundTransparency = 1 })
-for x = 0, 29 do
-	for y = 0, 29 do
-		local dx, dy = (x + 0.5) / 15 - 1, (y + 0.5) / 15 - 1
-		local d = math.sqrt(dx*dx + dy*dy)
-		if d <= 1 then
-			make("Frame", { Size = UDim2.fromOffset(6, 6), Position = UDim2.fromOffset(x * 5, y * 5), BorderSizePixel = 0,
-				BackgroundColor3 = Color3.fromHSV((math.atan2(dy, dx) / (2 * math.pi)) % 1, d, 1) }, wheel)
+---------------- color squares ----------------
+for col = 0, 5 do
+	for row = 0, 5 do
+		local color
+		if row == 5 then
+			color = Color3.new(1 - col / 5, 1 - col / 5, 1 - col / 5)
+		else
+			local shade = ({ { 0.3, 1 }, { 0.6, 1 }, { 1, 1 }, { 1, 0.7 }, { 1, 0.45 } })[row + 1]
+			color = Color3.fromHSV(({ 0, 0.08, 0.15, 0.33, 0.6, 0.78 })[col + 1], shade[1], shade[2])
 		end
+		button(skins, "", 228 + col * 29, row * 25, 25, 22, function() settings[tab].color = color; refresh() end, color)
 	end
 end
-local marker = ui("Frame", wheel, 0, 0, 14, 14, { BackgroundTransparency = 1, ZIndex = 3 }, 7)
-marker.AnchorPoint = Vector2.new(0.5, 0.5)
-make("UIStroke", { Color = INK, Thickness = 3 }, marker)
-local slider = ui("TextButton", skins, 384, 0, 14, 150, { Text = "", BackgroundColor3 = WHITE })
-make("UIGradient", { Rotation = 90, Color = ColorSequence.new(WHITE, rgb(0,0,0)) }, slider)
-local knob = ui("Frame", slider, -3, 0, 20, 6, { BackgroundColor3 = ACCENT })
 
 local hex = box(skins, "#hex color", 228, 158, 170, 28)
-button(skins, "Rainbow", 228, 192, 170, 28, function() settings[tab].color = "rainbow"; refresh() end)
+button(skins, "Rainbow", 228, 192, 96, 28, function() settings[tab].color = "rainbow"; refresh() end)
+local speedButton
+speedButton = button(skins, "Normal", 328, 192, 70, 28, function() speed = speed % #SPEEDS + 1; refresh() end)
 local pic = box(skins, "Picture ID", 228, 226, 170, 28)
 local sound = box(skins, "Shoot sound ID", 228, 260, 170, 28)
 
@@ -347,7 +344,7 @@ end)
 local goldButton = button(skins, "Held item = Gold bomb", 14, 260, 200, 28, function()
 	local t = player.Character and player.Character:FindFirstChildOfClass("Tool")
 	if t then goldItems[idOf(t)] = true end
-end, rgb(255,228,150))
+end, rgb(120,92,20))
 
 label(skins, "Picture skins", 410, 0, 156, 16)
 local picList = scroller(skins, 410, 20, 156, 140)
@@ -395,20 +392,17 @@ for i, row in ipairs({ { "/sheriff", "Sheriff name" }, { "/murderer", "Murderer 
 			end
 		end
 		note.Text = send(row[1] .. " " .. value) and ("Sent " .. row[1] .. " " .. value) or "Couldn't send it here"
-	end, rgb(225,212,255))
+	end, rgb(60,42,110))
 end
 
 ---------------- refresh and pages ----------------
 local page = "Gun"
 refresh = function()
 	local s = settings[tab]
-	for t, b in pairs(tabButtons) do tween(b, 0.25, { BackgroundColor3 = t == page and rgb(205,185,255) or SOFT }) end
-	for i, b in ipairs(finishes) do tween(b, 0.25, { BackgroundColor3 = i == s.look and rgb(205,185,255) or SOFT }) end
-	for i, b in ipairs(beamButtons) do tween(b, 0.25, { BackgroundColor3 = i == beam and rgb(205,185,255) or SOFT }) end
-	if typeof(s.color) == "Color3" then hue, sat, val = s.color:ToHSV() end
-	local a = hue * 2 * math.pi
-	tween(marker, 0.15, { Position = UDim2.fromScale(0.5 + math.cos(a) * sat / 2, 0.5 + math.sin(a) * sat / 2) })
-	knob.Position = UDim2.new(0, -3, 1 - val, -3)
+	for t, b in pairs(tabButtons) do tween(b, 0.25, { BackgroundColor3 = t == page and rgb(95,62,180) or SOFT }) end
+	for i, b in ipairs(finishes) do tween(b, 0.25, { BackgroundColor3 = i == s.look and rgb(95,62,180) or SOFT }) end
+	for i, b in ipairs(beamButtons) do tween(b, 0.25, { BackgroundColor3 = i == beam and rgb(95,62,180) or SOFT }) end
+	speedButton.Text = SPEEDS[speed][1]
 	hex.Text = typeof(s.color) == "Color3" and ("#" .. s.color:ToHex()) or ""
 	pic.Text = s.picture and s.picture:match("id=(%d+)") or ""
 	sound.Text = shootId or ""
@@ -447,9 +441,8 @@ local function addSnow(parent, count, color)
 		table.insert(flakes, { f = f, x = math.random(), y = math.random(), z = z })
 	end
 end
-local shade = make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = rgb(0,0,0),
-	BackgroundTransparency = 1, Visible = false }, backGui)
-addSnow(shade, 110, WHITE)
+local snowLayer = make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 0 }, main)
+addSnow(snowLayer, 70, WHITE)
 
 local welcome, welcomeScale = group("Welcome")
 addSnow(welcome, 50, rgb(190,200,250))
@@ -458,22 +451,37 @@ label(welcome, player.DisplayName, 0, 130, 580, 44, 36, INK)
 label(welcome, "to gun studio <3", 0, 180, 580, 22, 16, rgb(150,135,180))
 label(welcome, "by 9_a38k | inspired by i_.i_.i_.i_.", 0, 366, 580, 18, 11, rgb(150,135,180))
 
+local halo = ui("Frame", gui, 0, 0, 598, 448, { BackgroundColor3 = WHITE, BackgroundTransparency = 1 }, 84)
+halo.AnchorPoint, halo.ZIndex = Vector2.new(0.5, 0.5), 1
+local haloScale = make("UIScale", { Scale = 0 }, halo)
+local keys = {}
+for i = 0, 6 do keys[i + 1] = ColorSequenceKeypoint.new(i / 6, Color3.fromHSV((i / 6) % 1, 0.85, 1)) end
+local haloColors = make("UIGradient", { Color = ColorSequence.new(keys) }, halo)
+
 local current, isOpen = welcome, false
+local function burst(open)
+	haloScale.Scale, halo.BackgroundTransparency, halo.Position = 0, 0, current.Position
+	tween(haloScale, 0.6, { Scale = full })
+	if not open then
+		task.delay(0.35, function()
+			if not isOpen then tween(halo, 0.35, { BackgroundTransparency = 1 }) end
+		end)
+	end
+end
 local function setOpen(open)
 	isOpen = open
 	local g = current
+	burst(open)
 	local sc = g == welcome and welcomeScale or mainScale
 	if open then
-		g.Visible, shade.Visible = true, true
+		g.Visible = true
 		sc.Scale = full * 0.85
 		tween(g, 0.45, { GroupTransparency = 0 })
 		tween(sc, 0.45, { Scale = full }, Enum.EasingStyle.Back)
-		tween(shade, 0.45, { BackgroundTransparency = 0.5 })
 	else
 		tween(sc, 0.3, { Scale = full * 0.9 })
-		tween(shade, 0.3, { BackgroundTransparency = 1 })
 		tween(g, 0.3, { GroupTransparency = 1 }).Completed:Connect(function()
-			if not isOpen then g.Visible, shade.Visible = false, false end
+			if not isOpen then g.Visible = false end
 		end)
 	end
 end
@@ -487,19 +495,21 @@ local enter = button(welcome, "Enter", 220, 236, 140, 40, function()
 	end)
 end, ACCENT)
 enter.TextColor3 = WHITE
-button(main, "X", 538, 12, 28, 28, function() setOpen(false) end, rgb(255,215,225))
+button(main, "-", 538, 12, 28, 28, function() setOpen(false) end, rgb(150,40,62))
 
 ---------------- shift lock ----------------
 local locked, style = false, 1
-local CURSORS = { { "Dot", "•" }, { "Plus", "+" }, { "Circle", "○" }, { "Heart", "♥" }, { "Star", "★" } }
-local cross = make("TextLabel", { Text = "•", Size = UDim2.fromOffset(40, 40), Position = UDim2.fromScale(0.5, 0.5),
-	AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1, TextColor3 = rgb(255,120,180), TextSize = 30,
-	Font = Enum.Font.GothamBold, TextStrokeTransparency = 0.3, Visible = false }, gui)
+local CURSORS = { { "Off", "" }, { "Dot", "•" }, { "Plus", "+" }, { "Circle", "○" }, { "Heart", "♥" }, { "Star", "★" } }
+local cursorGui = make("ScreenGui", { Name = "GunStudioCursor", ResetOnSpawn = false, DisplayOrder = 1000,
+	IgnoreGuiInset = true }, playerGui)
+local cross = make("TextLabel", { Text = "", Size = UDim2.fromOffset(40, 40), AnchorPoint = Vector2.new(0.5, 0.5),
+	BackgroundTransparency = 1, TextColor3 = rgb(255,120,180), TextSize = 30,
+	Font = Enum.Font.GothamBold, TextStrokeTransparency = 0.3, Visible = false }, cursorGui)
 local lockRow
-local lockIcon = button(gui, "🔓", 0, 0, 52, 52, nil, WHITE)
+local lockIcon = button(gui, "🔓", 0, 0, 52, 52, nil, SOFT)
 lockIcon.Position, lockIcon.TextSize, lockIcon.Visible = UDim2.new(1, -74, 0.55, 0), 24, false
 local function setLock(on)
-	locked, cross.Visible = on, on
+	locked = on
 	lockIcon.Text = on and "🔒" or "🔓"
 	lockRow.Text = on and "Lock: On" or "Lock: Off"
 	if on then lockIcon.Visible = true return end
@@ -510,14 +520,31 @@ end
 lockRow = button(skins, "Lock: Off", 14, 226, 97, 28, function() setLock(not locked) end)
 lockIcon.Activated:Connect(function() setLock(not locked) end)
 local cursorRow
-cursorRow = button(skins, "Cursor: Dot", 117, 226, 97, 28, function()
+cursorRow = button(skins, "Cursor: Off", 117, 226, 97, 28, function()
 	style = style % #CURSORS + 1
-	cursorRow.Text, cross.Text = "Cursor: " .. CURSORS[style][1], CURSORS[style][2]
+	cursorRow.Text = "Cursor: " .. CURSORS[style][1]
 end)
 local snowRow
 snowRow = button(skins, "Snow: On", 14, 294, 200, 24, function()
-	backGui.Enabled = not backGui.Enabled
-	snowRow.Text = backGui.Enabled and "Snow: On" or "Snow: Off"
+	snowLayer.Visible = not snowLayer.Visible
+	snowRow.Text = snowLayer.Visible and "Snow: On" or "Snow: Off"
+end)
+local hidMouse = false
+RunService:BindToRenderStep("GunStudioCursor", Enum.RenderPriority.Last.Value, function()
+	local on = style > 1 and (UIS.MouseEnabled or locked)
+	cross.Visible = on or locked
+	cross.Text = style > 1 and CURSORS[style][2] or "•"
+	if locked then
+		cross.Position = UDim2.fromScale(0.5, 0.5)
+	else
+		local m = UIS:GetMouseLocation()
+		cross.Position = UDim2.fromOffset(m.X, m.Y)
+	end
+	if cross.Visible then
+		UIS.MouseIconEnabled, hidMouse = false, true
+	elseif hidMouse then
+		UIS.MouseIconEnabled, hidMouse = true, false
+	end
 end)
 RunService:BindToRenderStep("GunStudioLock", Enum.RenderPriority.Camera.Value + 1, function()
 	if not locked then return end
@@ -538,7 +565,7 @@ local function pressed(i)
 	return i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseButton1
 end
 local pill = ui("TextButton", gui, 0, 0, ICON_SIZE, ICON_SIZE, { Text = ICON_EMOJI, TextSize = ICON_SIZE * 0.5,
-	BackgroundColor3 = WHITE, ZIndex = 20 }, ICON_SIZE / 2)
+	BackgroundColor3 = SOFT, ZIndex = 20 }, ICON_SIZE / 2)
 pill.Position = UDim2.new(0, 14, 0.45, 0)
 make("UIStroke", { Color = ACCENT, Thickness = 3, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, pill)
 task.spawn(function()
@@ -553,32 +580,16 @@ task.spawn(function()
 	end
 end)
 
-local drag, control, startInput, startPos, moved
+local drag, startInput, startPos, moved
 pill.InputBegan:Connect(function(i)
 	if pressed(i) then drag, startInput, startPos, moved = pill, i.Position, pill.Position, false end
 end)
 title.InputBegan:Connect(function(i)
 	if pressed(i) then drag, startInput, startPos = main, i.Position, main.Position end
 end)
-local function pickAt(p)
-	if control == wheel then
-		local d = (p - wheel.AbsolutePosition) / wheel.AbsoluteSize * 2 - Vector2.one
-		hue, sat = (math.atan2(d.Y, d.X) / (2 * math.pi)) % 1, math.min(d.Magnitude, 1)
-	else
-		val = 1 - math.clamp((p.Y - slider.AbsolutePosition.Y) / slider.AbsoluteSize.Y, 0, 1)
-	end
-	settings[tab].color = Color3.fromHSV(hue, sat, val)
-	refresh()
-end
-for _, c in ipairs({ wheel, slider }) do
-	c.InputBegan:Connect(function(i)
-		if pressed(i) then control = c; pickAt(Vector2.new(i.Position.X, i.Position.Y)) end
-	end)
-end
 local connections = {}
 table.insert(connections, UIS.InputChanged:Connect(function(i)
 	if i.UserInputType ~= Enum.UserInputType.Touch and i.UserInputType ~= Enum.UserInputType.MouseMovement then return end
-	if control then pickAt(Vector2.new(i.Position.X, i.Position.Y)) end
 	if drag then
 		local d = i.Position - startInput
 		if d.Magnitude > 10 then moved = true end
@@ -590,7 +601,7 @@ end))
 table.insert(connections, UIS.InputEnded:Connect(function(i)
 	if not pressed(i) then return end
 	if drag == pill and not moved then setOpen(not isOpen) end
-	drag, control = nil, nil
+	drag = nil
 end))
 table.insert(connections, UIS.InputBegan:Connect(function(i, typing)
 	if typing then return end
@@ -622,6 +633,11 @@ table.insert(connections, RunService.Heartbeat:Connect(function(dt)
 		k.y = (k.y + dt * k.z * 0.022) % 1
 		k.f.Position = UDim2.new(k.x, math.sin(os.clock() * 1.3 + i) * k.z * 4, k.y, -6)
 	end
+	local radius = 80 + math.sin(os.clock() * 1.5) * 10
+	for _, g in ipairs({ main, welcome }) do g:FindFirstChildOfClass("UICorner").CornerRadius = UDim.new(0, radius) end
+	halo:FindFirstChildOfClass("UICorner").CornerRadius = UDim.new(0, radius + 9)
+	halo.Position = current.Position
+	haloColors.Rotation = (os.clock() * 60) % 360
 	cam.CFrame = CFrame.new(center + CFrame.Angles(0, os.clock() * 0.8, 0):VectorToWorldSpace(
 		Vector3.new(0, dist * 0.25, dist)), center)
 	ray.BackgroundColor3 = colorOf(settings.Gun) or ACCENT
@@ -706,7 +722,47 @@ gui.Destroying:Connect(function()
 	RunService:UnbindFromRenderStep("GunStudioLock")
 	for s, volume in pairs(muted) do s.Volume = volume end
 	untint()
-	backGui:Destroy()
+	cursorGui:Destroy()
+	UIS.MouseIconEnabled = true
+	RunService:UnbindFromRenderStep("GunStudioCursor")
+end)
+
+---------------- remember settings ----------------
+local FILE = "gunstudio_settings.json"
+local Http = game:GetService("HttpService")
+local function pack()
+	local data = { beam = beam, sound = shootId, speed = speed, cursor = style, snow = snowLayer.Visible, tabs = {} }
+	for _, t in ipairs(tabs) do
+		local v = settings[t]
+		local color = v.color
+		if typeof(color) == "Color3" then color = color:ToHex() end
+		data.tabs[t] = { look = v.look, picture = v.picture, color = color }
+	end
+	return Http:JSONEncode(data)
+end
+pcall(function()
+	local data = Http:JSONDecode(readfile(FILE))
+	beam, shootId, speed, style = data.beam or 1, data.sound, data.speed or 2, data.cursor or 1
+	snowLayer.Visible = data.snow ~= false
+	for _, t in ipairs(tabs) do
+		local v = data.tabs[t]
+		if v then
+			local color = v.color
+			if color and color ~= "rainbow" then color = Color3.fromHex(color) end
+			settings[t] = { look = v.look or 1, picture = v.picture, color = color }
+		end
+	end
+end)
+cursorRow.Text = "Cursor: " .. CURSORS[style][1]
+snowRow.Text = snowLayer.Visible and "Snow: On" or "Snow: Off"
+refresh()
+task.spawn(function()
+	local saved
+	while gui.Parent do
+		local now = pack()
+		if now ~= saved and pcall(writefile, FILE, now) then saved = now end
+		task.wait(1)
+	end
 end)
 
 setOpen(true)
